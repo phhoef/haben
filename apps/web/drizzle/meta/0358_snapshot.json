@@ -1,5 +1,5 @@
 {
-  "id": "251e9072-5d5e-4436-9d61-c938e967a87b",
+  "id": "6f3799d4-2bb0-4c94-90fc-c3cfc0dea0e0",
   "prevId": "550bc755-533a-440e-a38f-432a93f28a32",
   "version": "7",
   "dialect": "postgresql",
@@ -5973,7 +5973,7 @@
       "checkConstraints": {
         "document_splits_abgespalten_von_entnahme": {
           "name": "document_splits_abgespalten_von_entnahme",
-          "value": "\"document_splits\".\"abgespalten_von\" is null or (\"document_splits\".\"category\" = 'privatentnahme' and \"document_splits\".\"abgespalten_von\" <> \"document_splits\".\"id\")"
+          "value": "\"document_splits\".\"abgespalten_von\" is null or (\"document_splits\".\"category\" is not distinct from 'privatentnahme' and \"document_splits\".\"abgespalten_von\" <> \"document_splits\".\"id\")"
         }
       },
       "isRLSEnabled": false

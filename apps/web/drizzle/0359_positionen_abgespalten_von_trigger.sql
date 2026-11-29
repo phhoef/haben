@@ -14,8 +14,10 @@ DECLARE
   ausgang document_splits;
 BEGIN
   IF NEW.abgespalten_von IS NOT NULL THEN
-    -- Fehlt die Ausgangsposition, meldet das der Fremdschlüssel
-    SELECT * INTO ausgang FROM document_splits WHERE id = NEW.abgespalten_von;
+    -- Fehlt die Ausgangsposition, meldet das der Fremdschlüssel. FOR SHARE: Eine gleichzeitige Änderung ihres Satzes
+    -- wartet bis zum Ende dieser Transaktion und prüft dann den Anteil (Gegenrichtung unten), oder diese Abfrage wartet
+    -- auf sie und sieht den neuen Satz; die Sperre des Fremdschlüssels (KEY SHARE) hielte sie nicht auf.
+    SELECT * INTO ausgang FROM document_splits WHERE id = NEW.abgespalten_von FOR SHARE;
     IF FOUND THEN
       IF ausgang.document_id <> NEW.document_id THEN
         RAISE EXCEPTION 'Position %: Ein Privatanteil verweist nur auf eine Position desselben Belegs', NEW.id USING ERRCODE = 'check_violation';
