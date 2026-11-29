@@ -989,6 +989,13 @@
     },
     {
       "table": "public.document_splits",
+      "name": "document_splits_abgespalten_von",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER document_splits_abgespalten_von AFTER INSERT OR UPDATE OF abgespalten_von, category, tax_rate, document_id ON public.document_splits FOR EACH ROW EXECUTE FUNCTION public.haben_check_split_abgespalten_von()",
+      "function": "public.haben_check_split_abgespalten_von()"
+    },
+    {
+      "table": "public.document_splits",
       "name": "document_splits_audit",
       "enabled": "O",
       "definition": "CREATE TRIGGER document_splits_audit AFTER INSERT OR DELETE OR UPDATE ON public.document_splits FOR EACH ROW EXECUTE FUNCTION public.haben_audit()",
@@ -3730,6 +3737,14 @@
       "securityDefiner": false,
       "sourceHash": "cf0de834d0b3194cfcd02d7d574114efa2f85f60c2d992bee71b2c2b37425309",
       "definitionHash": "334c47f192d2b1561097061519d48f2b4e387779bb9ea78a496a29297d00e398"
+    },
+    {
+      "name": "public.haben_check_split_abgespalten_von()",
+      "config": [],
+      "language": "plpgsql",
+      "securityDefiner": false,
+      "sourceHash": "a9919825e3a9dd2b3daec40fefa578ded3792707a9b39291a18c95849020480d",
+      "definitionHash": "9cf0cf35f7ae8fe435286d8f538dcab7aea6e98d74d6b2b68281e063c3fee7e0"
     },
     {
       "name": "public.haben_check_sv_portal_filing()",
