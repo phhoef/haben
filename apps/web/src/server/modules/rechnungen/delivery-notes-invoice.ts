@@ -125,7 +125,7 @@ function termsOf(
   }
   const fixed = confirmations.find((c) => c.document.discount?.kind === "betrag");
   if (fixed) {
-    throw new InvoiceError(`Die Auftragsbestätigung ${fixed.number} hat einen festen Gesamtrabatt; sie lässt sich nur dort auf einmal über alles berechnen.`);
+    throw new InvoiceError(`Die Auftragsbestätigung ${fixed.number} hat einen festen Gesamtrabatt; sie lässt sich nur dort berechnen.`);
   }
   const all = confirmations.map(
     ({ document: doc }, i): Terms => ({
@@ -174,7 +174,7 @@ function confirmedLines(note: BillingNote, confirmation: Confirmation): LineInpu
     const order = ordered.get(line.position)!;
     if (order.discount?.kind === "betrag" && line.quantity !== order.quantity) {
       throw new InvoiceError(
-        `Position ${line.position} der Auftragsbestätigung ${confirmation.number} hat einen festen Rabatt; sie lässt sich nur mit der ganzen Menge berechnen.`,
+        `Position ${line.position} der Auftragsbestätigung ${confirmation.number} hat einen festen Rabatt; eine Teilmenge lässt sich nur an der Bestätigung berechnen.`,
       );
     }
     return {

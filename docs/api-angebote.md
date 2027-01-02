@@ -91,7 +91,7 @@ Als geliefert zählen nur festgeschriebene Lieferscheine, die weder storniert no
 - `note`: der Fußtext unter den Summen; fehlt das Feld, verweist er auf die Auftragsbestätigung, darunter steht der [Standard-Fußtext für Rechnungen](rechnungen-texte.md#standard-je-belegart).
 - `externalSource` und `externalId`: je Rechnung eine eigene Referenz. Gibt es sie schon, kommt diese Rechnung mit `200` unverändert zurück; ist sie [storniert](api-rechnungen.md#externe-referenz-eine-rechnung-je-bestellung), entsteht eine neue.
 
-Ist nichts mehr zu berechnen, wird das Angebot der Bestätigung schon am Angebot oder über eine [sich überschneidende Auftragsbestätigung](auftragsbestaetigungen.md#rechnungen-zur-auftragsbestätigung) abgerechnet oder passt ein fester Rabatt nicht zur Teilmenge, antwortet Haben mit `409`.
+Ist nichts mehr zu berechnen oder wird das Angebot der Bestätigung schon am Angebot oder über eine [sich überschneidende Auftragsbestätigung](auftragsbestaetigungen.md#rechnungen-zur-auftragsbestätigung) abgerechnet, antwortet Haben mit `409`.
 
 Eine Position, die nicht zur Bestätigung gehört (in `lineDetails`: nicht auf dieser Rechnung steht), eine doppelte Position in `quantities` und ein zu langer Text ergeben `422` mit dem Feld in `issues`. Mehr als bestätigt ist erlaubt, nach dem [Storno der Bestätigung](auftragsbestaetigungen.md#stornieren) aber nur, was geliefert und noch nicht berechnet ist.
 

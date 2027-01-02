@@ -135,6 +135,19 @@ describe.skipIf(!testDatabaseUrl)("Storno einer Auftragsbestätigung (Postgres)"
     await expect(rechnungen.confirmationToInvoice(actor, id, heute)).rejects.toThrow();
   });
 
+  it("berechnet feste Rabatte nur für das Gelieferte", async () => {
+    const { id } = await bestaetigen({
+      contactId,
+      lines: [{ ...monitor, discount: { kind: "betrag", value: 10_000 } }],
+      discount: { kind: "betrag", value: 5_000 },
+    });
+    await liefern(id, 6_000);
+    await stornieren(id);
+    const invoice = await rechnungen.confirmationToInvoice(actor, id, heute);
+    const [zeile] = await sql`select discount_amount from invoice_lines where invoice_id = ${invoice.id}`;
+    expect([Number(zeile!.discount_amount), invoice.discountAmount]).toEqual([6_000, 3_000]);
+  });
+
   it("gibt die stornierte Menge am Angebot frei, sie lässt sich neu bestätigen", async () => {
     const draft = await rechnungen.createQuoteDraft(actor, {
       contactId,

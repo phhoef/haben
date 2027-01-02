@@ -8,6 +8,7 @@ import { uebernommeneBankverbindung } from "./beleg-bankverbindung.ts";
 import { mitVorlage } from "./beleg-platzhalter.ts";
 import { folgerechnungTexte, uebernommenesMarkenprofil } from "./beleg-markenprofil.ts";
 import { cancelledIds } from "./cancelled-invoices.ts";
+import { discountsForPart } from "./confirmation-discount.ts";
 import { invoicedByPosition } from "./confirmation-invoiced.ts";
 import { billsConfirmation, lockConfirmationBilling } from "./delivery-note-billed.ts";
 import { deliveriesOfConfirmation, orderState, withDetail } from "./delivery-notes.ts";
@@ -22,7 +23,7 @@ import { LineDetailError } from "./quote-line-details.ts";
 
 /*
  * Rechnung zur Auftragsbestätigung (#2828): ein Entwurf mit den Positionen der Bestätigung und der Menge, die noch nicht
- * berechnet ist, wahlweise nur der gelieferten. Einzelpreis, Rabatt und Steuersatz bleiben, der Betrag folgt der Menge.
+ * berechnet ist, wahlweise nur der gelieferten. Einzelpreis, Rabatt und Steuersatz bleiben, der Betrag folgt der Menge, ein fester Rabattbetrag anteilig.
  * Mehrere Rechnungen je Bestätigung sind möglich; je Zeile hält invoice_lines.confirmation_position die Position fest.
  * Berechnet ist, was auf Rechnungen zur Bestätigung oder zu ihren Lieferscheinen (#3546) steht, die nicht festgeschrieben
  * storniert sind, abzüglich der Mengen, die ihre festgeschriebenen Korrekturen zurücknehmen (#3845). Mehr als bestätigt ist ein Hinweis, keine Sperre, wie beim
@@ -135,20 +136,6 @@ function servicePeriod(
   return period ? { serviceFrom: period.from, serviceTo: period.to } : { serviceFrom, serviceTo };
 }
 
-/**
- * Feste Rabattbeträge gelten für die ganze Menge. Bei einer Teilmenge stimmten sie nicht mehr: dann nur die ganze Position
- * bzw. die ganze Bestätigung in einer Rechnung, sonst den Rabatt im Entwurf von Hand anpassen.
- */
-function fixedDiscountProblem(order: Order, chosen: Map<number, number>, document: { discount?: { kind: string } }, firstInvoice: boolean): string | null {
-  const partial = order.find((line) => line.discount?.kind === "betrag" && chosen.has(line.position) && chosen.get(line.position) !== line.quantity);
-  if (partial) return `Position ${partial.position} hat einen festen Rabatt; sie lässt sich nur mit der ganzen Menge berechnen.`;
-  const whole = firstInvoice && order.every((line) => chosen.get(line.position) === line.quantity);
-  if (document.discount?.kind === "betrag" && !whole) {
-    return "Die Auftragsbestätigung hat einen festen Gesamtrabatt; sie lässt sich nur auf einmal über alles berechnen.";
-  }
-  return null;
-}
-
 /** Hängt den Text je Position an; nur an Positionen dieser Rechnung */
 function linesWithDetails<L extends { position: number; detail?: string }>(lines: L[], details: { position: number; detail: string }[]) {
   const textOf = new Map(lines.map((line) => [line.position, line.detail ?? ""]));
@@ -214,10 +201,8 @@ export async function confirmationToInvoice(actor: string, confirmationId: strin
       throw new ConfirmationInvoiceError(onlyDelivered ? "Es ist nichts geliefert, das noch nicht berechnet ist." : "Alle Positionen sind schon berechnet.");
     }
     const doc = confirmation.document;
-    // Eine ganz zurückgenommene Rechnung steht mit Menge 0 da
-    const firstInvoice = [...invoiced.final.values(), ...invoiced.drafts.values()].every((quantity) => quantity === 0);
-    const discountProblem = fixedDiscountProblem(order, chosen, doc, firstInvoice);
-    if (discountProblem) throw new ConfirmationInvoiceError(discountProblem);
+    const billed = (position: number) => (invoiced.final.get(position) ?? 0) + (invoiced.drafts.get(position) ?? 0);
+    const discounts = discountsForPart(order, doc.discount, billed, chosen);
 
     const company = await loadCompany(tx);
     const [contact] = confirmation.contactId ? await tx.select().from(schema.contacts).where(eq(schema.contacts.id, confirmation.contactId)) : [];
@@ -259,7 +244,7 @@ export async function confirmationToInvoice(actor: string, confirmationId: strin
       deliveryAddress: options.deliveryAddress === undefined ? (doc.deliveryAddress ?? null) : options.deliveryAddress,
       language: doc.language ?? "de",
       currency: doc.currency ?? "EUR",
-      discount: doc.discount ?? null,
+      discount: discounts.document,
       ...options.payment,
       lines: lines.map((line) => ({
         description: line.description,
@@ -269,7 +254,7 @@ export async function confirmationToInvoice(actor: string, confirmationId: strin
         unit: line.unit as UnitLabel,
         unitPrice: line.unitPrice,
         taxRate: line.taxRate as 1900 | 700 | 0,
-        discount: line.discount ?? null,
+        discount: discounts.lines.get(line.position) ?? null,
         arbeitskosten: line.arbeitskosten ?? false,
         arbeitsanteil: line.arbeitsanteil ?? null,
         heading: line.heading ?? "",

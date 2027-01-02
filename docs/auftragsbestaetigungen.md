@@ -72,7 +72,7 @@ Bestellt der Kunde ab oder kommt der Rest nicht mehr, wählst du auf der Seite d
 - Das Angebot bleibt angenommen. Die stornierte Menge gilt dort als nicht bestätigt, du kannst sie neu bestätigen.
 
 > [!IMPORTANT]
-> Schreibe vor dem Storno die Rechnung, wenn du ohne Lieferschein geleistet hast oder die Bestätigung einen festen Rabattbetrag hat: Danach zählt nur, was auf Lieferscheinen steht, und ein fester Rabattbetrag lässt sich nicht auf eine Teilmenge berechnen.
+> Schreibe vor dem Storno die Rechnung, wenn du ohne Lieferschein geleistet hast: Danach zählt nur, was auf Lieferscheinen steht.
 
 ## Rechnungen zur Auftragsbestätigung
 
@@ -117,7 +117,7 @@ Eine Integration legt solche Entwürfe über die [REST-API](api-angebote.md#rech
     Jeder andere Betrag ist eine Preiskorrektur und nimmt keine Menge zurück. Nimmst du eine Position zurück und legst sie in derselben Korrektur mit gleicher Bezeichnung und Einheit neu an, zählt nur die nicht neu berechnete Menge als zurückgenommen.
 
     Korrigierst du eine Teilmenge, passe auch einen festen Rabattbetrag an. Korrekturen, die mit einer älteren Version von Haben angelegt wurden, zählen nicht.
-- Beim Anlegen nimmt Haben eine Position mit festem Rabattbetrag nur mit der ganzen Menge, eine Bestätigung mit festem Gesamtrabatt nur auf einmal über alles. Änderst du danach im Entwurf die Menge, passe den Rabatt mit an.
+- Einen festen Rabattbetrag teilt Haben auf mehrere Rechnungen auf: an der Position nach der Menge, beim Gesamtrabatt nach dem Betrag der Positionen. Ist alles berechnet, ergeben die Teile zusammen den vereinbarten Betrag. Änderst du im Entwurf die Menge, passe den Rabatt mit an.
 - Ist das Angebot der Bestätigung schon am Angebot abgerechnet (Rechnung aus dem Angebot, Abschlag oder Schlussrechnung), fehlt der Knopf, und die Karte nennt den Grund.
 
     Umgekehrt fehlen am Angebot die Knöpfe zur Rechnung, sobald es eine Rechnung zur Bestätigung oder aus ihren Lieferscheinen gibt.
