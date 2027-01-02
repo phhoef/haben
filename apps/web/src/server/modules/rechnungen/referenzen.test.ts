@@ -285,6 +285,8 @@ describe.skipIf(!testDatabaseUrl)("Referenzen an Rechnung und Angebot (Postgres)
     const quote = await quotes.finalizeQuote(actor, (await invoices.createQuoteDraft(actor, quoteDraft(ALLE))).id);
     await invoices.setQuoteDecision(actor, quote.id, "angenommen");
     await sql`update quotes set decided_at = '2026-10-01T10:00:00+02:00' where id = ${quote.id}`;
+    // Vorbelegt ins Formular: Fehlten sie dort, schickte es leere Texte, und leer heißt keine
+    expect((await confirmations.confirmationQuotePreview(quote.id)).references).toEqual(ALLE);
     const ausAngebot = { ...ALLE, ...nummern, invoicedObjectIdentifier: "", invoicedObjectScheme: "" };
     for (const [eingabe, erwartet] of [
       [{ contactId, lines: [line], ...nummern }, nummern],

@@ -2,7 +2,7 @@ import { z } from "zod";
 import { jeReferenz, type ReferenzWerte } from "../../../lib/referenzen.ts";
 import { referenceFieldsSchema } from "../rechnungen/index.ts";
 
-/** Referenzen BT-11 bis BT-19 (#389, #688) in der REST-API: dieselben Felder an Rechnung, Angebot und Vorlage */
+/** Referenzen BT-11 bis BT-19 (#389, #688) in der REST-API: dieselben Felder an Rechnung, Angebot, Auftragsbestätigung und Vorlage */
 const BESCHREIBUNG: Record<keyof ReferenzWerte, string> = {
   buyerOrderReference: "Bestellnummer des Kunden, in der E-Rechnung BT-13",
   sellerOrderReference: "Eigene Auftragsnummer, in der E-Rechnung BT-14",

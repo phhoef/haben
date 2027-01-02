@@ -12,7 +12,7 @@ import {
 } from "../../../lib/referenzen.ts";
 
 /**
- * Referenzen BT-11 bis BT-19 an Rechnung, Angebot und Vorlage (#389, #688). EN 16931 kennt für die Kennungen keine Höchstlänge;
+ * Referenzen BT-11 bis BT-19 an Rechnung, Angebot, Auftragsbestätigung und Vorlage (#389, #688). EN 16931 kennt für die Kennungen keine Höchstlänge;
  * 100 Zeichen reichen für jede Bestellnummer. Was davon im Formular steht, sagt lib/referenzen.ts.
  */
 const reference = z.string().trim().max(REFERENZ_MAX, "Höchstens 100 Zeichen").default("");

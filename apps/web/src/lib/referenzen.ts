@@ -1,5 +1,5 @@
 /**
- * Referenzen auf Belegebene aus EN 16931 (#389, #688) für Rechnung, Angebot und Vorlage: je Art höchstens eine Nummer, alle
+ * Referenzen auf Belegebene aus EN 16931 (#389, #688) für Rechnung, Angebot, Auftragsbestätigung und Vorlage: je Art höchstens eine Nummer, alle
  * zugleich möglich. Eine Liste für Formular, Prüfung am Server und Spalten; die Reihenfolge ist die im Kopf des PDFs
  * (REFERENCE_KEYS in packages/dokumente/src/format.ts).
  */

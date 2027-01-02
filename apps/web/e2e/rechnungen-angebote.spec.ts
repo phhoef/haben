@@ -1039,6 +1039,8 @@ test("Auftragsbestätigung mit Teilmengen: 5 und dann 15 von 20 (#3182)", async 
   await bezeichnungFeld(page, 1).fill("Softwarelizenz");
   await page.getByLabel("Menge Position 1").fill("20");
   await page.getByLabel(/Einzelpreis (?:netto |brutto )?Position 1/).fill("120");
+  const bezug = await editorAbschnittOeffnen(page, "Bestellung und Lieferung");
+  await referenzFeld(bezug, "Bestellung (vom Käufer)").fill("B-20");
   await page.getByRole("button", { name: "Speichern", exact: true }).click();
   await page.waitForURL(/angebote\/[0-9a-f-]{36}$/);
   await warteAufSeite(page);
@@ -1057,6 +1059,8 @@ test("Auftragsbestätigung mit Teilmengen: 5 und dann 15 von 20 (#3182)", async 
   await festschreiben.click();
   await expect(page.getByText("Mindestens eine Position mit Menge über 0 eintragen.")).toBeVisible();
   await menge.fill("5");
+  // Aus dem Angebot vorbelegt, je Bestätigung änderbar
+  await expect(referenzFeld(page, "Bestellung (vom Käufer)")).toHaveValue("B-20");
   await referenzFeld(page, "Bestellung (vom Käufer)").fill("TEIL-1");
   await festschreiben.click();
   // 5 × 120 € netto, 19 % USt
