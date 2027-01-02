@@ -146,7 +146,7 @@ describe.skipIf(!testDatabaseUrl)("Liste der Auftragsbestätigungen (Postgres)",
     expect(await zuBerechnen()).toEqual([[], 0]);
   });
 
-  it("wird das Angebot am Angebot abgerechnet, fehlt seine Bestätigung", async () => {
+  async function angenommen() {
     const draft = await rechnungen.createQuoteDraft(actor, {
       contactId: await kontakt("Nordwerk Software GmbH"),
       issueDate: "2026-10-01",
@@ -159,11 +159,29 @@ describe.skipIf(!testDatabaseUrl)("Liste der Auftragsbestätigungen (Postgres)",
     const quote = await rechnungen.finalizeQuote(actor, draft.id);
     await rechnungen.setQuoteDecision(actor, quote.id, "angenommen");
     await sql`update quotes set decided_at = '2026-10-01T10:00:00+02:00' where id = ${quote.id}`;
-    const { confirmation } = await rechnungen.createOrderConfirmation(actor, { quoteId: quote.id }, "2026-10-02", { id: crypto.randomUUID() });
+    return quote;
+  }
+
+  async function ausAngebot(quoteId: string) {
+    const { confirmation } = await rechnungen.createOrderConfirmation(actor, { quoteId }, "2026-10-02", { id: crypto.randomUUID() });
     await liefern(confirmation.id, 4_000);
-    expect(await zuBerechnen()).toEqual([[confirmation.id], 1]);
+    return confirmation;
+  }
+
+  it("wird das Angebot am Angebot abgerechnet, fehlt seine Bestätigung", async () => {
+    const quote = await angenommen();
+    const { id } = await ausAngebot(quote.id);
+    expect(await zuBerechnen()).toEqual([[id], 1]);
     await rechnungen.quoteToInvoice(actor, quote.id, heute);
     expect(await zuBerechnen()).toEqual([[], 0]);
+  });
+
+  it("wird eine Fassung der Bestätigung abgerechnet, fehlt die andere", async () => {
+    const quote = await angenommen();
+    const [alt, neu] = [await ausAngebot(quote.id), await ausAngebot(quote.id)];
+    expect(await zuBerechnen()).toEqual([[neu.id, alt.id], 2]);
+    await berechnen(alt.id, 1_000);
+    expect(await zuBerechnen()).toEqual([[alt.id], 1]);
   });
 
   it("ohne Lieferscheine zählt die bestätigte Menge", async () => {

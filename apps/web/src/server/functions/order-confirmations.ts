@@ -19,6 +19,7 @@ import {
 } from "../modules/rechnungen/index.ts";
 import { editorArticles, listContactChoices, listTextBlocks, listUnits, loadCompany, loadEinrichtung, standardTexte } from "../modules/stammdaten/index.ts";
 import { today } from "../today.ts";
+import { ausblendungLesen } from "../../lib/bereiche.ts";
 import { BESTAETIGUNGSFILTER } from "../../lib/verkaufslisten.ts";
 import { detailId, verkaufslisteSchema } from "./schemas.ts";
 
@@ -30,7 +31,7 @@ export const getOrderConfirmations = createServerFn({ method: "GET" })
   .handler(async ({ data: { page, ...filter } }) => {
     // Ohne Lieferscheine (Einstellungen › Bereiche) ist zu berechnen, was bestätigt ist, sonst nur Geliefertes
     const einrichtung = filter.status === "berechnen" ? await loadEinrichtung() : null;
-    const nurGeliefertes = !einrichtung?.ausgeblendeteBereiche.includes("/lieferscheine");
+    const nurGeliefertes = !ausblendungLesen(einrichtung?.ausgeblendeteBereiche ?? []).includes("/lieferscheine");
     const [list, alle] = await Promise.all([
       listConfirmationsWithDelivery({ ...filter, nurGeliefertes, limit: PAGE_SIZE, offset: ((page ?? 1) - 1) * PAGE_SIZE }),
       orderConfirmationCount(),
