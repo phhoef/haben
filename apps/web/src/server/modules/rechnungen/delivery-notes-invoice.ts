@@ -24,6 +24,7 @@ import { contactPersonProblem, loadCompany, markenprofilFuerBeleg } from "../sta
 import { uebernommeneBankverbindung } from "./beleg-bankverbindung.ts";
 import { uebernommenesMarkenprofil } from "./beleg-markenprofil.ts";
 import { quoteBilledProblem } from "./confirmation-invoice.ts";
+import { invoicedByPosition } from "./confirmation-invoiced.ts";
 import { overlappingConfirmations } from "./confirmation-selection.ts";
 import { type BillingNote, billingProblems, notesById } from "./delivery-note-billable.ts";
 import { assertSamePeriod } from "./delivery-note-periods.ts";
@@ -167,8 +168,18 @@ function termsOf(
   return !hasFree && common(antworten) ? terms : { ...terms, taxDetails: ohneEuKunde(terms.taxDetails) };
 }
 
-/** Positionen eines Lieferscheins zur Bestätigung mit deren Preisen */
-function confirmedLines(note: BillingNote, confirmation: Confirmation): LineInput[] {
+/** Schon berechnete Positionen je Bestätigung; die der Lieferscheine dieser Rechnung kommen in `confirmedLines` dazu */
+async function billedPositions(tx: Tx, confirmations: Confirmation[]) {
+  const billed = new Map<string, Set<number>>();
+  for (const { id } of confirmations) {
+    const { final, drafts } = await invoicedByPosition(tx, id);
+    billed.set(id, new Set([...final, ...drafts].flatMap(([position, quantity]) => (quantity > 0 ? position : []))));
+  }
+  return billed;
+}
+
+/** Positionen eines Lieferscheins zur Bestätigung mit deren Preisen; ein fester Rabatt gilt für die ganze Menge, also nur einmal */
+function confirmedLines(note: BillingNote, confirmation: Confirmation, billed: Set<number>): LineInput[] {
   const ordered = new Map(confirmation.document.lines.map((line) => [line.position, line]));
   return note.document.lines.map((line) => {
     const order = ordered.get(line.position)!;
@@ -177,6 +188,12 @@ function confirmedLines(note: BillingNote, confirmation: Confirmation): LineInpu
         `Position ${line.position} der Auftragsbestätigung ${confirmation.number} hat einen festen Rabatt; eine Teilmenge lässt sich nur an der Bestätigung berechnen.`,
       );
     }
+    if (order.discount?.kind === "betrag" && billed.has(line.position)) {
+      throw new InvoiceError(
+        `Position ${line.position} der Auftragsbestätigung ${confirmation.number} hat einen festen Rabatt und steht schon auf einer Rechnung; der Rest lässt sich nur an der Bestätigung berechnen.`,
+      );
+    }
+    billed.add(line.position);
     return {
       ...textOf(line),
       unitPrice: order.unitPrice,
@@ -329,9 +346,10 @@ export async function deliveryNotesToInvoice(actor: string, noteIds: string[], t
     const terms = termsOf(confirmations, quotes, free.length > 0, contact!, company);
     await assertSamePeriod(tx, notes);
     const article = await articlesFor(tx, free, contactId);
+    const billed = await billedPositions(tx, confirmations);
     const lines = notes.flatMap((note) => {
       const confirmation = confirmations.find((c) => c.id === note.confirmationId);
-      return confirmation ? confirmedLines(note, confirmation) : freeNoteLines(note, contactId, article, terms);
+      return confirmation ? confirmedLines(note, confirmation, billed.get(confirmation.id)!) : freeNoteLines(note, contactId, article, terms);
     });
     if (lines.length > BELEG_POSITIONEN_MAX) {
       throw new InvoiceError(`Die Lieferscheine haben zusammen ${lines.length} Positionen; eine Rechnung nimmt höchstens ${BELEG_POSITIONEN_MAX} auf.`);

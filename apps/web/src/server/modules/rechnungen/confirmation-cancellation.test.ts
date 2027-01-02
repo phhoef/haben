@@ -1,6 +1,7 @@
 import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { kleinunternehmerStand } from "../auswertungen/test-umsatz-stand.ts";
 
 /** Storno einer festgeschriebenen Auftragsbestätigung (#4707): ganzer Auftrag oder offener Rest */
 describe.skipIf(!testDatabaseUrl)("Storno einer Auftragsbestätigung (Postgres)", () => {
@@ -11,6 +12,7 @@ describe.skipIf(!testDatabaseUrl)("Storno einer Auftragsbestätigung (Postgres)"
   const heute = "2026-10-05";
   let contactId: string;
   const monitor = { description: "Monitor", quantity: 10_000, unit: "Stk." as const, unitPrice: 25_000, taxRate: 1900 as const };
+  const server = { ...monitor, description: "Server", quantity: 1_000 };
 
   beforeAll(async () => {
     sql = await setupTestDb();
@@ -178,7 +180,7 @@ describe.skipIf(!testDatabaseUrl)("Storno einer Auftragsbestätigung (Postgres)"
   });
 
   it("rechnet eine neue Bestätigung ab, auch wenn sie an einer stornierten Position mehr als angeboten umfasst", async () => {
-    const quote = await angebot([{ ...monitor, description: "Server", quantity: 1_000 }, monitor]);
+    const quote = await angebot([server, monitor]);
     const { id } = await bestaetigen({ quoteId: quote.id });
     await liefern(id, 1_000);
     await rechnungen.confirmationToInvoice(actor, id, heute, { scope: "geliefert" });
@@ -195,6 +197,73 @@ describe.skipIf(!testDatabaseUrl)("Storno einer Auftragsbestätigung (Postgres)"
     expect((await rechnungen.confirmationQuotePreview(quote.id)).lines.map((line) => line.confirmed)).toEqual([6_000]);
     const neu = await bestaetigen({ quoteId: quote.id, lines: [{ position: 1, quantity: 4_000 }] });
     expect(await mengen((await rechnungen.confirmationToInvoice(actor, neu.id, heute)).id)).toEqual([4_000]);
+  });
+
+  it("rechnet Geliefertes der stornierten ab, auch wenn die neue Bestätigung zuerst berechnet ist", async () => {
+    const quote = await angebot([server, monitor]);
+    const { id } = await bestaetigen({ quoteId: quote.id });
+    await liefern(id, 1_000);
+    await stornieren(id);
+    const neu = await bestaetigen({ quoteId: quote.id, lines: [{ position: 2, quantity: 12_000 }] });
+    await rechnungen.finalizeInvoice(actor, (await rechnungen.confirmationToInvoice(actor, neu.id, heute)).id, kleinunternehmerStand);
+    const geliefert = await rechnungen.confirmationToInvoice(actor, id, heute);
+    expect(await mengen(geliefert.id)).toEqual([1_000]);
+    expect((await rechnungen.finalizeInvoice(actor, geliefert.id, kleinunternehmerStand)).number).toBeTruthy();
+  });
+
+  it.each([
+    { fall: "ohne Lieferschein berechnet", berechnet: true },
+    { fall: "weder geliefert noch berechnet", berechnet: false },
+  ])("andere Variante, die stornierte ist $fall: bestätigt $berechnet", async ({ berechnet }) => {
+    const quote = await angebot([monitor, { ...monitor, description: "Monitor groß", unitPrice: 30_000, kind: "alternative" }]);
+    const { id } = await bestaetigen({ quoteId: quote.id });
+    if (berechnet) await rechnungen.confirmationToInvoice(actor, id, heute);
+    await stornieren(id);
+    await rechnungen.setQuoteDecision(actor, quote.id, "angenommen", [2]);
+    const { lines } = await rechnungen.confirmationQuotePreview(quote.id);
+    expect(lines.map((line) => [line.quotePosition, line.confirmed, line.otherVariant])).toEqual([[2, 0, berechnet]]);
+  });
+
+  it("gewährt einen festen Positionsrabatt über Bestätigung und Lieferschein zusammen nur einmal", async () => {
+    const { id } = await bestaetigen({ contactId, lines: [{ ...monitor, discount: { kind: "betrag", value: 10_000 } }] });
+    await liefern(id, 4_000);
+    const invoice = await rechnungen.confirmationToInvoice(actor, id, heute, { scope: "geliefert" });
+    const voll = await liefern(id, 10_000);
+    await expect(rechnungen.deliveryNotesToInvoice(actor, [voll], heute)).rejects.toThrow("steht schon auf einer Rechnung");
+    await rechnungen.deleteDraft(actor, invoice.id);
+    const weitere = await liefern(id, 10_000);
+    await expect(rechnungen.deliveryNotesToInvoice(actor, [voll, weitere], heute)).rejects.toThrow("steht schon auf einer Rechnung");
+    await rechnungen.deliveryNotesToInvoice(actor, [voll], heute);
+  });
+
+  it("ein Entwurf, der neben dem Storno entstand, lässt sich nicht festschreiben", async () => {
+    const { id } = await bestaetigung();
+    const note = await entwurf(id, 1_000);
+    // Wie gleichzeitig: Der Entwurf war beim Prüfen des Stornos noch nicht sichtbar
+    await sql`insert into order_confirmation_cancellations (order_confirmation_id, date) values (${id}, ${heute})`;
+    await expect(rechnungen.finalizeDeliveryNote(actor, note)).rejects.toThrow("storniert");
+  });
+
+  it("der Rahmen eines Rechnungsentwurfs nennt nach dem Storno nur das Gelieferte", async () => {
+    const { id } = await bestaetigung();
+    await liefern(id, 6_000);
+    const invoice = await rechnungen.confirmationToInvoice(actor, id, heute);
+    await stornieren(id);
+    expect(await rechnungen.confirmationFrame(invoice.id)).toEqual([{ position: 1, unit: "Stk.", confirmed: 6_000, others: 0, cancelled: true }]);
+  });
+
+  it.each(["haben.auftragsbestaetigung-rechnung", "haben.lieferscheine"])("das Storno wartet auf die Sperre %s", async (name) => {
+    const { id } = await bestaetigung();
+    let storno: Promise<unknown> = Promise.resolve();
+    await sql.begin(async (tx) => {
+      await tx`select pg_advisory_xact_lock(hashtext(${name}))`;
+      storno = stornieren(id);
+      // pg_locks gilt für den ganzen Server; parallele Testdateien warten in ihren eigenen Datenbanken
+      const wartet = () => tx`select 1 from pg_locks where locktype = 'advisory' and not granted
+        and database = (select oid from pg_database where datname = current_database())`;
+      await expect.poll(async () => (await wartet()).length, { timeout: 4_000 }).toBe(1);
+    });
+    await storno;
   });
 
   it("lässt sich in der Datenbank weder ändern noch löschen und steht im Audit-Log", async () => {

@@ -109,7 +109,7 @@ An eine Rechnung an denselben Kunden hängst du sein PDF im Entwurf mit [Liefers
 - **Einmal abgerechnet** lässt sich ein Lieferschein weder noch einmal berechnen noch stornieren oder korrigieren.
 
     Er ist wieder frei, wenn du den Entwurf löschst, alle seine Positionen herausnimmst (passe dann auch Fußtext und Leistungszeitraum an) oder die Rechnung stornierst.
-- Bei festem Gesamtrabatt, oder wenn ein Lieferschein eine Position mit festem Rabattbetrag nicht mit der ganzen Menge enthält, rechnest du nur [an der Bestätigung](auftragsbestaetigungen.md#rechnungen-zur-auftragsbestätigung) ab.
+- Bei festem Gesamtrabatt, oder wenn ein Lieferschein eine Position mit festem Rabattbetrag nicht mit der ganzen Menge enthält oder sie schon auf einer Rechnung steht, rechnest du nur [an der Bestätigung](auftragsbestaetigungen.md#rechnungen-zur-auftragsbestätigung) ab.
 - Die Sammelrechnung ändert an den Lieferscheinen selbst nichts.
 
 ### Fehler nach dem Festschreiben

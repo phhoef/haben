@@ -135,18 +135,23 @@ export async function confirmedByQuote(quoteId: string, q: Db | Tx = db) {
 }
 
 /**
- * Bestätigte Menge je Position des Angebots über alle seine Bestätigungen. Was eine stornierte ohne Lieferschein berechnet hat,
- * zählt weiter: Neu bestätigt ließe es sich nicht noch einmal abrechnen (`overlappingConfirmations`).
+ * Bestätigte Zeilen über alle Bestätigungen des Angebots. Was eine stornierte ohne Lieferschein berechnet hat, zählt weiter: Neu
+ * bestätigt ließe es sich nicht noch einmal abrechnen (`overlappingConfirmations`).
  */
-export async function confirmedQuantities(quoteId: string, q: Db | Tx = db): Promise<Map<number, number>> {
-  const { confirmations } = await confirmedByQuote(quoteId, q);
-  const sums = new Map<number, number>();
+async function confirmedLines(quoteId: string, q: Db | Tx) {
+  const { quoted, confirmations } = await confirmedByQuote(quoteId, q);
+  const confirmed: SelectedQuantity[] = [];
   for (const { id, lines, cancelled } of confirmations) {
     const billed = cancelled ? await billedQuantities(q, id, { finalOnly: false }) : () => 0;
-    for (const { position, documentPosition, quantity } of lines) {
-      sums.set(position, (sums.get(position) ?? 0) + Math.max(quantity, billed(documentPosition)));
-    }
+    confirmed.push(...lines.map(({ position, documentPosition, quantity }) => ({ position, quantity: Math.max(quantity, billed(documentPosition)) })));
   }
+  return { quoted, confirmed: confirmed.filter((line) => line.quantity > 0) };
+}
+
+/** Bestätigte Menge je Position des Angebots über alle seine Bestätigungen */
+export async function confirmedQuantities(quoteId: string, q: Db | Tx = db): Promise<Map<number, number>> {
+  const sums = new Map<number, number>();
+  for (const { position, quantity } of (await confirmedLines(quoteId, q)).confirmed) sums.set(position, (sums.get(position) ?? 0) + quantity);
   return sums;
 }
 
@@ -156,9 +161,8 @@ const groupOf = (quoted: QuotedLine[], position: number) =>
 
 /** Positionen, zu denen schon eine andere Variante bestätigt ist: die Hauptposition oder eine andere Alternative */
 export async function positionsWithOtherVariant(quoteId: string, q: Db | Tx = db): Promise<(position: number) => boolean> {
-  const { quoted, confirmations } = await confirmedByQuote(quoteId, q);
-  const confirmed = confirmations.flatMap((c) => c.lines.filter((line) => line.quantity > 0).map((line) => line.position));
-  return (position) => confirmed.some((other) => other !== position && groupOf(quoted, other) === groupOf(quoted, position));
+  const { quoted, confirmed } = await confirmedLines(quoteId, q);
+  return (position) => confirmed.some(({ position: other }) => other !== position && groupOf(quoted, other) === groupOf(quoted, position));
 }
 
 /** Welche Rechnungen neben den bestätigten Mengen zählen: festgeschrieben oder auch Entwürfe, `invoiceId` wird gerade festgeschrieben */
@@ -203,7 +207,8 @@ export async function overlappingConfirmations(
           group: groupOf(quoted, line.position),
           share: Math.max(line.quantity, billed(line.documentPosition)) / (quoted.find((l) => l.position === line.position)?.quantity ?? line.quantity),
         }));
-        return [id, list] as const;
+        // Anteil 0: an dieser Position ganz storniert (#4707)
+        return [id, list.filter((s) => s.share > 0)] as const;
       }),
     ),
   );
@@ -211,6 +216,5 @@ export async function overlappingConfirmations(
   const all = [...shares.values()].flat();
   // Toleranz für Anteile wie 1/3 + 2/3
   const exceeded = new Set(own.map((s) => s.group).filter((g) => all.filter((s) => s.group === g).reduce((sum, s) => sum + s.share, 0) > 1 + 1e-9));
-  // Anteil 0: an dieser Position ganz storniert (#4707)
-  return others.filter((id) => shares.get(id)!.some((s) => s.share > 0 && exceeded.has(s.group)));
+  return others.filter((id) => shares.get(id)!.some((s) => exceeded.has(s.group)));
 }
