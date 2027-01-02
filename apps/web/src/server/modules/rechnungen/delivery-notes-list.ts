@@ -2,10 +2,9 @@ import { type DeliveryStatus, deliveryStatus, kalenderjahrZeitraum } from "@habe
 import { and, between, count, desc, eq, inArray, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { ListenZeitraum } from "../../../lib/listen-zeitraum.ts";
-import { type Bestaetigungsfilter, bestaetigungPasst, type Lieferscheinfilter } from "../../../lib/verkaufslisten.ts";
+import type { Lieferscheinfilter } from "../../../lib/verkaufslisten.ts";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { deliveredByConfirmation } from "./delivery-notes.ts";
-import { listOrderConfirmations } from "./order-confirmations.ts";
 
 /*
  * Alle Lieferscheine für die Liste unter Verkauf (#2927), dazu Storno und Ersatz festgeschriebener Lieferscheine (#2711),
@@ -189,20 +188,4 @@ export async function deliveryStatusByConfirmation(ids: string[]): Promise<Map<s
       deliveryStatus(document.lines.map((line) => ({ ordered: line.quantity, delivered: delivered.get(`${id}:${line.position}`) ?? 0 }))),
     ]),
   );
-}
-
-/**
- * Seite der Auftragsbestätigungen mit Lieferstand (#2712), auf Wunsch nur mit einem Stand. Der ergibt sich aus Beleg und
- * Lieferscheinen (`deliveryStatus` in @haben/core); gefiltert wird er deshalb hier über alle Treffer und nicht in SQL.
- */
-export async function listConfirmationsWithDelivery({
-  status,
-  ...query
-}: { search?: string; limit: number; offset: number; status?: Bestaetigungsfilter } & ListenZeitraum) {
-  const list = await listOrderConfirmations(status ? { ...query, limit: Number.MAX_SAFE_INTEGER, offset: 0 } : query);
-  const states = await deliveryStatusByConfirmation(list.data.map((row) => row.id));
-  const rows = list.data.map((row) => ({ ...row, delivery: states.get(row.id)! }));
-  if (!status) return { ...list, data: rows };
-  const matches = rows.filter((row) => bestaetigungPasst(row.delivery, status));
-  return { data: matches.slice(query.offset, query.offset + query.limit), total: matches.length, limit: query.limit, offset: query.offset };
 }

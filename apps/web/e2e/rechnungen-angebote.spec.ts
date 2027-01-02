@@ -324,6 +324,11 @@ test("Lieferscheine zur Auftragsbestätigung: eigene Nummer, Restmenge, Übermen
   await expect(ersteZeile.getByRole("cell")).toHaveText([/^16\s/, /^10\s/, /^6\s/]);
   await go("/auftragsbestaetigungen");
   await expect(page.getByRole("link", { name: /^AB-\d{4}-001(?!\d)/ })).toContainText("Teilgeliefert");
+  // Zu berechnen ist nur, wozu schon geliefert ist
+  await page.getByRole("search", { name: "Auftragsbestätigungen filtern" }).getByRole("link", { name: "Zu berechnen" }).click();
+  await expect(page).toHaveURL(/status=berechnen/);
+  await expect(page.getByRole("link", { name: /^AB-\d{4}-002(?!\d)/ })).toBeHidden();
+  await expect(page.getByRole("link", { name: /^AB-\d{4}-001(?!\d)/ })).toBeVisible();
   await gehe(page, bestaetigung);
   await page.getByRole("link", { name: "Zum Angebot" }).click();
   await page.waitForURL(/angebote\/[0-9a-f-]{36}$/);

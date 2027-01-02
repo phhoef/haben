@@ -168,37 +168,4 @@ describe.skipIf(!testDatabaseUrl)("Liste der Lieferscheine (Postgres)", () => {
     expect(await ids({ von: "2026-10-05", bis: "2026-10-05", status: "storniert", search: "nordwerk" })).toEqual([storniert]);
     expect(await ids({ von: "2027-01-05", status: "entwurf" })).toEqual([]);
   });
-
-  it("filtert Auftragsbestätigungen nach Lieferstand und Belegdatum, auch über Seiten", async () => {
-    const [offen, teil, voll] = [await bestaetigung("Nordwerk Software GmbH"), await bestaetigung("Rheinpixel GmbH"), await bestaetigung("Alsterdruck KG")];
-    await festgeschrieben(voll.id, "2026-10-05");
-    const teillieferung = await notes.createDeliveryNoteDraft(actor, teil.id, "2026-10-05", { lines: [{ position: 1, quantity: 1_000 }] });
-    await notes.finalizeDeliveryNote(actor, teillieferung.id);
-
-    const seite = async (filter: Partial<Parameters<typeof list.listConfirmationsWithDelivery>[0]>) => {
-      const { data, total } = await list.listConfirmationsWithDelivery({ limit: 50, offset: 0, ...filter });
-      return [data.map((row) => [row.id, row.delivery]), total];
-    };
-    expect(await seite({})).toEqual([
-      [
-        [voll.id, "complete"],
-        [teil.id, "partial"],
-        [offen.id, "none"],
-      ],
-      3,
-    ]);
-    expect(await seite({ status: "offen" })).toEqual([
-      [
-        [teil.id, "partial"],
-        [offen.id, "none"],
-      ],
-      2,
-    ]);
-    // Die Zahl gilt für alle Treffer, auch wenn die Seite nur einen zeigt
-    expect(await seite({ status: "offen", limit: 1, offset: 1 })).toEqual([[[offen.id, "none"]], 2]);
-    expect(await seite({ status: "geliefert", von: "2026-10-02", bis: "2026-10-02" })).toEqual([[[voll.id, "complete"]], 1]);
-    expect(await seite({ status: "geliefert", search: "nordwerk" })).toEqual([[], 0]);
-    expect(await seite({ von: "2026-10-03" })).toEqual([[], 0]);
-    expect(await seite({ bis: "2026-10-01", status: "offen" })).toEqual([[], 0]);
-  });
 });

@@ -10,7 +10,7 @@ import { textInAdresse } from "./text-in-adresse.ts";
  */
 
 export const ANGEBOTSFILTER = ["entwurf", "offen", "angenommen", "erledigt"] as const;
-export const BESTAETIGUNGSFILTER = ["offen", "geliefert"] as const;
+export const BESTAETIGUNGSFILTER = ["offen", "geliefert", "berechnen"] as const;
 export const LIEFERSCHEINFILTER = ["entwurf", "festgeschrieben", "storniert"] as const;
 
 export type Angebotsfilter = (typeof ANGEBOTSFILTER)[number];
@@ -23,7 +23,11 @@ export const ANGEBOTSFILTER_NAME: Record<Angebotsfilter, string> = {
   angenommen: "Angenommen",
   erledigt: "Erledigt",
 };
-export const BESTAETIGUNGSFILTER_NAME: Record<Bestaetigungsfilter, string> = { offen: "Zu liefern", geliefert: "Geliefert" };
+export const BESTAETIGUNGSFILTER_NAME: Record<Bestaetigungsfilter, string> = {
+  offen: "Zu liefern",
+  geliefert: "Geliefert",
+  berechnen: "Zu berechnen",
+};
 export const LIEFERSCHEINFILTER_NAME: Record<Lieferscheinfilter, string> = {
   entwurf: "Entwürfe",
   festgeschrieben: "Festgeschrieben",
@@ -88,4 +92,11 @@ export function filterAngebote<T extends Angebot>(angebote: T[], { status, von, 
 }
 
 /** „Zu liefern“ ist alles, woran noch etwas offen ist, auch nach einer Teillieferung */
-export const bestaetigungPasst = (stand: DeliveryStatus, filter: Bestaetigungsfilter) => (stand === "complete") === (filter === "geliefert");
+export const bestaetigungPasst = (stand: DeliveryStatus, filter: Exclude<Bestaetigungsfilter, "berechnen">) =>
+  (stand === "complete") === (filter === "geliefert");
+
+/** Chips über den Auftragsbestätigungen: Ausgeblendete Bereiche (Einstellungen › Bereiche) nehmen ihre mit, der gewählte bleibt */
+export function bestaetigungsChips(aktiv: { lieferscheine: boolean; schreiben: boolean }, gewaehlt?: Bestaetigungsfilter) {
+  const sichtbar = BESTAETIGUNGSFILTER.filter((stand) => stand === gewaehlt || (stand === "berechnen" ? aktiv.schreiben : aktiv.lieferscheine));
+  return Object.fromEntries(sichtbar.map((stand) => [stand, BESTAETIGUNGSFILTER_NAME[stand]]));
+}

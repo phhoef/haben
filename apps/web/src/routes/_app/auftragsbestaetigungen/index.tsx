@@ -2,7 +2,7 @@ import { tabTitel } from "../../../lib/tab-titel.ts";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { z } from "zod/mini";
 import { FilterLeiste, FilterSuche, useTextInAdresse, zaehlerHoechstens, zaehlerText } from "../../../components/ListenFilter.tsx";
-import { BESTAETIGUNGSFILTER, BESTAETIGUNGSFILTER_NAME, verkaufslisteAdresse } from "../../../lib/verkaufslisten.ts";
+import { BESTAETIGUNGSFILTER, BESTAETIGUNGSFILTER_NAME, bestaetigungsChips, verkaufslisteAdresse } from "../../../lib/verkaufslisten.ts";
 import { KeineTreffer, Seitenwahl, StandChips } from "../../../components/VerkaufslistenFilter.tsx";
 import { ZeitraumPicker } from "../../../components/ZeitraumPicker.tsx";
 import { useBereichAktiv } from "../../../lib/use-bereich.ts";
@@ -31,6 +31,8 @@ function OrderConfirmationsPage() {
   const { suche, status, von, bis } = Route.useSearch();
   const navigate = Route.useNavigate();
   const lieferscheine = useBereichAktiv("/lieferscheine");
+  const schreiben = useBereichAktiv("rechnungserstellung");
+  const chips = bestaetigungsChips({ lieferscheine, schreiben }, status);
   // Gesucht wird mit dem gekürzten Text, nicht mit dem rohen aus der Adresse
   const { suche: gesucht } = Route.useLoaderDeps();
   // Gesucht wird auf dem Server; die Adresse bekommt den Text nach einer kurzen Pause, eine neue Suche beginnt auf Seite 1
@@ -70,8 +72,7 @@ function OrderConfirmationsPage() {
             zeitraum={{ von, bis }}
             onChange={(z) => void navigate({ search: (prev) => ({ ...prev, von: z.von, bis: z.bis, seite: undefined }), resetScroll: false })}
           />
-          {/* Sind Lieferscheine ausgeblendet (Einstellungen › Bereiche), lohnt der Filter nicht; die Liste zeigt den Stand nur noch, wo schon geliefert ist */}
-          {(lieferscheine || status) && <StandChips liste="/auftragsbestaetigungen" namen={BESTAETIGUNGSFILTER_NAME} />}
+          {Object.keys(chips).length > 0 && <StandChips liste="/auftragsbestaetigungen" namen={chips} />}
         </FilterLeiste>
       )}
       <section className="card" aria-label="Liste der Auftragsbestätigungen">

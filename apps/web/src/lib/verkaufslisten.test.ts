@@ -2,7 +2,7 @@ import type { DeliveryStatus } from "@haben/core";
 import { expect, it } from "vitest";
 import type { QuoteListStatus } from "../server/modules/rechnungen/index.ts";
 import { ORDER_STATUSES } from "./auftraege.ts";
-import { ANGEBOTSFILTER, angebotGruppe, bestaetigungPasst, filterAngebote } from "./verkaufslisten.ts";
+import { ANGEBOTSFILTER, angebotGruppe, bestaetigungPasst, bestaetigungsChips, filterAngebote } from "./verkaufslisten.ts";
 
 const eigenes = (listStatus: QuoteListStatus, issueDate = "2026-07-01") => ({ imported: false as const, listStatus, issueDate });
 const importiertes = (status: string, issueDate: string | null = "2026-07-01") => ({ imported: true as const, status, issueDate });
@@ -47,4 +47,13 @@ it("zählt eine Teillieferung noch zu „Zu liefern“", () => {
   const staende: DeliveryStatus[] = ["none", "partial", "complete"];
   expect(staende.filter((stand) => bestaetigungPasst(stand, "offen"))).toEqual(["none", "partial"]);
   expect(staende.filter((stand) => bestaetigungPasst(stand, "geliefert"))).toEqual(["complete"]);
+});
+
+it("blendet mit Lieferscheinen und Rechnungen auch ihre Chips aus, den gewählten nicht", () => {
+  const chips = (...args: Parameters<typeof bestaetigungsChips>) => Object.values(bestaetigungsChips(...args));
+  expect(chips({ lieferscheine: true, schreiben: true })).toEqual(["Zu liefern", "Geliefert", "Zu berechnen"]);
+  expect(chips({ lieferscheine: false, schreiben: true })).toEqual(["Zu berechnen"]);
+  expect(chips({ lieferscheine: true, schreiben: false })).toEqual(["Zu liefern", "Geliefert"]);
+  expect(chips({ lieferscheine: false, schreiben: false })).toEqual([]);
+  expect(chips({ lieferscheine: false, schreiben: false }, "geliefert")).toEqual(["Geliefert"]);
 });
