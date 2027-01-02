@@ -312,14 +312,20 @@ async function takeOverDocument(
 ): Promise<{ kind: "document"; id: string }> {
   const file = files.find((f) => f.mimeType === "application/pdf") ?? files[0];
   if (!file) throw new TakeoverError("Zu diesem Beleg fehlt die Datei.");
-  const { positions, problem } = takeoverPositions(voucher, await sevdeskAccountCategoriesFor([voucher]));
+  const { positions: erkannt, problem } = takeoverPositions(voucher, await sevdeskAccountCategoriesFor([voucher]));
   return withActor(actor, async (tx) => {
     const covering = await lockedCovering(tx, voucher, item, cutoff);
     const company = await openBooks(tx);
     const [existing] = await tx.select({ id: schema.documents.id }).from(schema.documents).where(eq(schema.documents.sha256, file.sha256));
     if (existing) throw new TakeoverError("Die Datei liegt in Haben schon als Beleg; bitte dort bezahlen.");
     const amounts = voucher.taxes.map((t) => ({ taxRate: t.rate, net: t.net, tax: t.tax }));
-    const { vorsteuerAbzug, vorsteuerAnteil, wirksameBetraege, anteile, meldung } = await vorsteuerDerUebernahme(tx, company, voucher, amounts, positions);
+    const { positionen, vorsteuerAbzug, vorsteuerAnteil, wirksameBetraege, anteile, meldung } = await vorsteuerDerUebernahme(
+      tx,
+      company,
+      voucher,
+      amounts,
+      erkannt,
+    );
     const now = new Date();
     const [doc] = await tx
       .insert(schema.documents)
@@ -349,7 +355,7 @@ async function takeOverDocument(
     await schreibePositionen(
       tx,
       id,
-      positions.map(({ position: _position, ...p }) => p),
+      positionen.map(({ position: _position, ...p }) => p),
     );
     for (const [{ position }, anteil] of anteile)
       await tx

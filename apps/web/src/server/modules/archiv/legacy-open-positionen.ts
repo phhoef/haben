@@ -22,11 +22,15 @@ const sum = (values: readonly number[]) => values.reduce((s, v) => s + v, 0);
 const largestOf = <T extends { net: number }>(lines: readonly T[]) =>
   lines.reduce<T | undefined>((best, line) => (best && Math.abs(best.net) >= Math.abs(line.net) ? best : line), undefined);
 
+/** Einfuhrumsatzsteuer ist selbst die Steuer, also ein Betrag zu 0 % (einfuhrumsatzsteuerIssues); sonst bleibt es „Sonstiges“ (#4621) */
+const categoryAt = (category: ExpenseCategory, taxRate: number, tax: number): ExpenseCategory =>
+  category === "einfuhrumsatzsteuer" && (taxRate !== 0 || tax !== 0) ? "sonstiges" : category;
+
 /** Positionen mit Betrag und ihrer Kategorie: bei sevDesk aus dem Buchungskonto, sonst nach categoryFor */
 function categorizedLines(voucher: PositionedVoucher, known: SevdeskAccountCategories): Line[] {
   const fromAccounts = voucher.source === "sevdesk" ? sevdeskExpenseCategories(voucher.positions, sevdeskPositionAccountsOf(voucher.raw), known) : null;
   return voucher.positions
-    .map((p, i) => ({ category: fromAccounts?.[i] ?? categoryFor(p, voucher.source), taxRate: p.rate, net: p.net, tax: p.tax }))
+    .map((p, i) => ({ category: categoryAt(fromAccounts?.[i] ?? categoryFor(p, voucher.source), p.rate, p.tax), taxRate: p.rate, net: p.net, tax: p.tax }))
     .filter((line) => line.net !== 0 || line.tax !== 0);
 }
 
@@ -86,9 +90,13 @@ export type PositionsProblem = "amounts" | "unsplit" | null;
 export function takeoverPositions(voucher: PositionedVoucher, known: SevdeskAccountCategories): { positions: Belegposition[]; problem: PositionsProblem } {
   const amounts = voucher.taxes.map((t) => ({ taxRate: t.rate, net: t.net, tax: t.tax }));
   const lines = categorizedLines(voucher, known);
-  const single = asPositions(amounts.map((a) => ({ ...a, category: largestOf(lines)?.category ?? "sonstiges" })));
+  const uniform = new Set(lines.map((line) => line.category)).size <= 1;
+  const largest = largestOf(lines)?.category ?? "sonstiges";
+  // Neben anderen Kategorien ist der Gesamtbetrag nicht die Einfuhrumsatzsteuer
+  const category = largest === "einfuhrumsatzsteuer" && !uniform ? "sonstiges" : largest;
+  const single = asPositions(amounts.map((a) => ({ ...a, category: categoryAt(category, a.taxRate, a.tax) })));
   if (hasUnsplitCategories(voucher)) return { positions: single, problem: "unsplit" };
-  if (new Set(lines.map((line) => line.category)).size <= 1) return { positions: single, problem: null };
+  if (uniform) return { positions: single, problem: null };
   const merged = withRoundingRest(mergedLines(lines), voucher, lines);
   // Steuer ohne Netto ginge beim Verteilen nach Netto auf andere Kategorien über
   if (merged.some((line) => line.net === 0)) return { positions: single, problem: "amounts" };
