@@ -180,9 +180,15 @@ test("Auftrag direkt bestätigen und das gespeicherte PDF abrufen", async () => 
   for (const counter of [2, 3]) {
     await page.getByRole("link", { name: "Neue Auftragsbestätigung" }).click();
     await kundeWaehlen(page);
-    // Die Bestellnummer steht eingeklappt unter „Bestellung“ (#355)
-    await editorAbschnittOeffnen(page, "Bestellung");
-    await page.getByLabel("Bestellnummer (optional)").fill(`TEST-AUFTRAG-${counter}`);
+    // Abruf, Rahmenvertrag und Kommission stehen offen da, ohne Aufklappen (#4708)
+    await referenzFeld(page, "Bestellung (vom Käufer)").fill(`TEST-AUFTRAG-${counter}`);
+    for (const [art, nummer] of [
+      ["Vertrag", `RV-TEST-${counter}`],
+      ["Projekt", `Neubau Halle ${counter}`],
+    ] as const) {
+      await page.getByRole("button", { name: "Referenz hinzufügen", exact: true }).click();
+      await referenzFeld(page, art).fill(nummer);
+    }
     await bezeichnungFeld(page, 1).fill("Bausatz Beta");
     await page.getByLabel(/Einzelpreis (?:netto |brutto )?Position 1/).fill("25");
     await page.getByRole("button", { name: "Festschreiben" }).click();
@@ -191,6 +197,9 @@ test("Auftrag direkt bestätigen und das gespeicherte PDF abrufen", async () => 
     // Die ganze Zeile führt zur Bestätigung, dort liegt das gespeicherte PDF
     await page.getByRole("link", { name: new RegExp(`^AB-\\d{4}-00${counter}(?!\\d)`) }).click();
     await page.waitForURL(/auftragsbestaetigungen\/[0-9a-f-]{36}$/);
+    await expect(page.getByRole("region", { name: "Angaben" })).toContainText(
+      `Bestellnr.TEST-AUFTRAG-${counter}VertragRV-TEST-${counter}ProjektNeubau Halle ${counter}`,
+    );
     const file = page.getByRole("link", { name: "PDF herunterladen" });
     const response = await page.request.get((await file.getAttribute("href"))!);
     expect(response.ok()).toBe(true);
@@ -203,6 +212,9 @@ test("Auftrag direkt bestätigen und das gespeicherte PDF abrufen", async () => 
   await filter.getByRole("searchbox", { name: "Auftragsbestätigungen durchsuchen" }).fill(dritte);
   await expect(filter.getByRole("status")).toHaveText(/^1 von \d+ Auftragsbestätigungen$/);
   await expect(page.getByRole("link", { name: /^AB-\d{4}-002(?!\d)/ })).toBeHidden();
+  await filter.getByRole("searchbox").fill("neubau halle 2");
+  await expect(page.getByRole("link", { name: /^AB-\d{4}-002(?!\d)/ })).toBeVisible();
+  await expect(filter.getByRole("status")).toHaveText(/^1 von \d+ Auftragsbestätigungen$/);
   await filter.getByRole("searchbox").fill("gibt-es-nicht");
   await expect(page.getByText("Keine Auftragsbestätigung passt zu „gibt-es-nicht“.")).toBeVisible();
   await page.getByRole("link", { name: "Filter zurücksetzen" }).click();
@@ -722,16 +734,19 @@ test("Lieferschein: bricht die Verbindung nach dem Speichern ab, bleiben Formula
   await mitServerAufrufen(page, () => bezeichnungUndMenge(entwurf, "Boje", "2"));
   await expect(page.getByLabel("Vorschau des Lieferscheins").filter({ visible: true }).first()).toContainText("Boje");
   await page.getByRole("button", { name: "Festschreiben" }).click();
-  // Nur das Speichern kommt durch, danach ist die Verbindung weg
+  // Nach dem Speichern ist die Verbindung weg. Nur das Speichern schickt den gezeigten Stand als `basis` mit; die Vorschau
+  // kommt verzögert, enthält die Bezeichnung auch und zählt deshalb nicht
   let getrennt = false;
   await page.route("**/_serverFn/**", async (route) => {
-    if (getrennt || !(route.request().postData() ?? "").includes("Boje")) return route.abort();
+    if (getrennt) return route.abort();
+    if (!(route.request().postData() ?? "").includes('"basis"')) return route.fallback();
     const antwort = await route.fetch();
     getrennt = true;
     await route.fulfill({ response: antwort });
   });
   await bestaetigen(page, "Festschreiben");
-  await expect(page.locator(".banner-danger")).toBeVisible();
+  // Im Formular: Auch die Vorschau daneben meldet es so, wenn sie erst nach dem Trennen startet
+  await expect(entwurf.locator(".banner-danger")).toBeVisible();
   await expect(entwurf).toBeVisible();
   await page.unroute("**/_serverFn/**");
   await gehe(page, new URL(page.url()).pathname);
@@ -1077,6 +1092,8 @@ test("Auftragsbestätigung mit Teilmengen: 5 und dann 15 von 20 (#3182)", async 
   await bezeichnungFeld(page, 1).fill("Softwarelizenz");
   await page.getByLabel("Menge Position 1").fill("20");
   await page.getByLabel(/Einzelpreis (?:netto |brutto )?Position 1/).fill("120");
+  const bezug = await editorAbschnittOeffnen(page, "Bestellung und Lieferung");
+  await referenzFeld(bezug, "Bestellung (vom Käufer)").fill("B-20");
   await page.getByRole("button", { name: "Speichern", exact: true }).click();
   await page.waitForURL(/angebote\/[0-9a-f-]{36}$/);
   await warteAufSeite(page);
@@ -1095,13 +1112,19 @@ test("Auftragsbestätigung mit Teilmengen: 5 und dann 15 von 20 (#3182)", async 
   await festschreiben.click();
   await expect(page.getByText("Mindestens eine Position mit Menge über 0 eintragen.")).toBeVisible();
   await menge.fill("5");
-  await editorAbschnittOeffnen(page, "Bestellung");
-  await page.getByLabel("Bestellnummer (optional)").fill("TEIL-1");
+  // Aus dem Angebot vorbelegt, je Bestätigung änderbar
+  await expect(referenzFeld(page, "Bestellung (vom Käufer)")).toHaveValue("B-20");
+  await referenzFeld(page, "Bestellung (vom Käufer)").fill("TEIL-1");
   await festschreiben.click();
   // 5 × 120 € netto, 19 % USt
   await expect(page.getByRole("dialog")).toContainText("714,00\u00a0€");
   await bestaetigen(page, "Festschreiben");
   await page.waitForURL(/\/auftragsbestaetigungen(?:\?|$)/);
+  await page
+    .getByRole("link", { name: /^AB-\d{4}-\d+/ })
+    .first()
+    .click();
+  await expect(page.getByRole("region", { name: "Angaben" })).toContainText("Bestellnr.TEIL-1");
 
   await gehe(page, angebotUrl);
   await link.click();

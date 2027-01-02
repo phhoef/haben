@@ -13,6 +13,7 @@ import {
   UNITS,
 } from "@haben/core";
 import { land } from "../../../lib/land.ts";
+import { jeReferenz, referenzWerte } from "../../../lib/referenzen.ts";
 import { buildNumberedConfirmationPdf, companyFilename, type NumberedConfirmationDocument } from "@haben/dokumente";
 import { and, asc, count, desc, eq, gte, lte, or, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -43,7 +44,7 @@ import { buyerFrom, draftSeller, enteredLines } from "./invoice-document.ts";
 import { confirmedQuantities, positionsWithOtherVariant, selectionProblem, type SelectedQuantity } from "./confirmation-selection.ts";
 import { orderLines } from "./quote-calculation.ts";
 import { acceptedQuote, confirmationQuoteDocument } from "./order-documents.ts";
-import { documentReferences } from "./order-references.ts";
+import { documentReferences, referenceColumns, referenceFieldsSchema, referenceOverridesSchema, savedReferences } from "./order-references.ts";
 import { peekDocumentNumber, takeDocumentNumber } from "./number-counter.ts";
 import { quoteDraftSchema } from "./quote-draft-schema.ts";
 import { outgoingTaxColumns } from "./tax-details.ts";
@@ -61,8 +62,7 @@ export const directConfirmationSchema = z.strictObject({
     .max(200),
   serviceFrom: fields.serviceFrom.optional(),
   serviceTo: fields.serviceTo.optional(),
-  buyerOrderReference: fields.buyerOrderReference,
-  sellerOrderReference: fields.sellerOrderReference,
+  ...referenceFieldsSchema,
   intro: fields.intro.removeDefault().optional(),
   note: fields.note.optional(),
   language: fields.language.removeDefault().optional(),
@@ -86,7 +86,7 @@ export const confirmationFromQuoteSchema = z.strictObject({
     .max(200)
     .optional()
     .describe("Nur diese Positionen mit dieser Menge; fehlt = alle gewählten in voller Menge"),
-  buyerOrderReference: z.string().trim().max(100, "Höchstens 100 Zeichen").optional().describe("Bestellnummer des Kunden (BT-13); fehlt = die des Angebots"),
+  ...referenceOverridesSchema,
 });
 type FromQuoteInput = z.output<typeof confirmationFromQuoteSchema>;
 export const orderConfirmationInputSchema = z.union([directConfirmationSchema, confirmationFromQuoteSchema]);
@@ -153,7 +153,7 @@ async function directContent(tx: Tx, company: Company, standard: { kopf: string;
     ...(taxDetails ? { taxDetails } : {}),
     ...(input.serviceFrom ? { serviceFrom: input.serviceFrom } : {}),
     ...(input.serviceTo ? { serviceTo: input.serviceTo } : {}),
-    ...documentReferences({ ...input, despatchAdviceReference: "" }),
+    ...documentReferences(savedReferences(input)),
     intro: input.intro ?? standard.kopf,
     note: input.note ?? standard.fuss,
     lines: enteredLines(input.lines, lineNets),
@@ -175,7 +175,7 @@ async function quoteContent(tx: Tx, company: Company, input: FromQuoteInput, iss
   const quantities: SelectedQuantity[] | undefined = input.lines;
   const problem = quantities && selectionProblem(ordered, quantities, accepted.quote);
   if (problem) throw new OrderConfirmationError(problem);
-  const quote = input.buyerOrderReference === undefined ? accepted.quote : { ...accepted.quote, buyerOrderReference: input.buyerOrderReference };
+  const quote = { ...accepted.quote, ...referenceColumns(jeReferenz((feld) => input[feld] ?? accepted.quote[feld])) };
   const {
     number,
     issueDate: quoteDate,
@@ -208,6 +208,9 @@ const summaryColumns = {
   net: sql<number>`(${table.document} #>> '{totals,net}')::bigint`.mapWith(Number),
   gross: sql<number>`(${table.document} #>> '{totals,gross}')::bigint`.mapWith(Number),
 };
+
+/** Alle Referenznummern (BT-11 bis BT-19) für die Suche, je Zeile eine; das Kennungsschema ist keine Nummer */
+const referenceTexts = sql`(select string_agg(value, chr(10)) from jsonb_each_text(${table.document} -> 'references') where key <> 'invoicedObjectScheme')`;
 
 function byReference(reference: ExternalReference) {
   return and(eq(table.externalSource, reference.externalSource), eq(table.externalId, reference.externalId));
@@ -332,7 +335,7 @@ export async function confirmationQuotePreview(id: string) {
     }),
     priceMode: doc.priceMode ?? "netto",
     discount: doc.discount ?? null,
-    buyerOrderReference: quote.buyerOrderReference,
+    references: referenzWerte(quote),
     // Feste Beträge des Zahlungsplans gelten für den ganzen Auftrag (quote-document.ts)
     planOnlyComplete: quote.paymentPlanInConfirmation && quote.paymentPlan.some((row) => row.share.kind === "betrag"),
     selection: choices,
@@ -347,7 +350,9 @@ export async function listOrderConfirmations(query: { limit: number; offset: num
     query.bis ? lte(table.issueDate, query.bis) : undefined,
     query.reference ? byReference(query.reference) : undefined,
     query.search
-      ? or(...[table.number, summaryColumns.customer, table.externalId].map((field) => sql`strpos(lower(${field}), lower(${query.search})) > 0`))
+      ? or(
+          ...[table.number, summaryColumns.customer, table.externalId, referenceTexts].map((field) => sql`strpos(lower(${field}), lower(${query.search})) > 0`),
+        )
       : undefined,
   );
   const [rows, [total]] = await Promise.all([
