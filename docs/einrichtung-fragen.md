@@ -42,7 +42,7 @@ Im Einrichtungsassistenten blendet „Nein“ die Menüpunkte der Frage aus, „
     | Menüpunkt | Fällt auch weg |
     | --- | --- |
     | Angebote | der Hinweis auf [ablaufende Angebote](angebote-versenden.md#nachfassen) unter **Zu erledigen** |
-    | Auftragsbestätigungen | die Knöpfe zur Auftragsbestätigung am Angebot |
+    | Auftragsbestätigungen | die Knöpfe zur Auftragsbestätigung am Angebot und [Kopieren](auftragsbestaetigungen.md#kopieren) an der Bestätigung |
     | Lieferscheine | „Lieferschein anlegen“ an Auftragsbestätigung und Rechnung, und solange es noch keinen Lieferschein gibt, „Lieferscheine“ an Auftragsbestätigung, Rechnung und Angebot; **Zu liefern** und **Geliefert** über den Auftragsbestätigungen |
     | Artikel | die Rabatte auf Artikel am Kontakt |
     | Zeiteinträge | der Knopf „Zeiteinträge“ am Kontakt |

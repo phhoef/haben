@@ -102,7 +102,7 @@ describe.skipIf(!testDatabaseUrl)("Auftragsbestätigung kopieren (Postgres)", ()
     });
     const copy = await rechnungen.confirmationCopy(original.id);
     expect(copy).toMatchObject({ contactId, priceMode: "brutto", intro: "Wie besprochen", note: "Danke", serviceFrom: "", serviceTo: "", notCopied: [] });
-    expect(copy).toMatchObject({ archivedContact: null, cancelledQuoteId: null, restCancelled: false, stale: false });
+    expect(copy).toMatchObject({ missingContact: null, cancelledQuoteId: null, restCancelled: false, stale: false });
     const neu = await festschreiben(copy);
     const [alt, kopie] = [await dokument(original.id), await dokument(neu.id)];
     expect(neu.number).not.toBe(original.number);
@@ -144,10 +144,53 @@ describe.skipIf(!testDatabaseUrl)("Auftragsbestätigung kopieren (Postgres)", ()
     expect(copy.lines[0]!.quantity).toBe(10_000);
   });
 
-  it("lässt einen archivierten Kunden weg und nennt ihn", async () => {
-    const original = await direkt();
-    await sql`update contacts set archived_at = now() where id = ${contactId}`;
-    expect(await rechnungen.confirmationCopy(original.id)).toMatchObject({ contactId: null, archivedContact: "Nordwerk Software GmbH" });
+  it("verweist nicht auf ein Angebot, das nicht mehr angenommen ist", async () => {
+    const { quote, confirmation } = await ausAngebot();
+    await stornieren(confirmation.id);
+    await rechnungen.setQuoteDecision(actor, quote.id, "abgelehnt");
+    expect((await rechnungen.confirmationCopy(confirmation.id)).cancelledQuoteId).toBeNull();
+  });
+
+  it("lässt einen Kontakt weg, der archiviert oder kein Kunde mehr ist, und meldet einen Text mit seinem Namen", async () => {
+    const original = await direkt({ intro: "Für Nordwerk Software GmbH" });
+    expect((await rechnungen.confirmationCopy(original.id)).stale).toBe(false);
+    const name = "Nordwerk Software GmbH";
+    await sql`update contacts set is_customer = false, is_supplier = true where id = ${contactId}`;
+    expect(await rechnungen.confirmationCopy(original.id)).toMatchObject({ contactId: null, missingContact: { name, archived: false }, stale: true });
+    await sql`update contacts set is_customer = true, archived_at = now() where id = ${contactId}`;
+    expect(await rechnungen.confirmationCopy(original.id)).toMatchObject({ contactId: null, missingContact: { name, archived: true }, stale: true });
+  });
+
+  it("meldet einen Text mit dem alten Leistungszeitraum, solange er nicht mitkommt", async () => {
+    const original = await direkt({ intro: "Lieferung im Zeitraum {leistungszeitraum}", serviceFrom: "2026-10-06", serviceTo: "2026-10-07" });
+    expect((await rechnungen.confirmationCopy(original.id)).stale).toBe(true);
+    await stornieren(original.id);
+    expect((await rechnungen.confirmationCopy(original.id)).stale).toBe(false);
+  });
+
+  it("behält Werte der Pflichtfelder, Lieferschein und Wareneingang nur nach dem Storno", async () => {
+    const { createArticle } = await import("../stammdaten/index.ts");
+    await createArticle(actor, {
+      number: "M-27",
+      description: "Monitor",
+      unit: "Stk.",
+      unitPrice: 25_000,
+      taxRate: 1900,
+      requiredFields: ["Seriennummer"],
+    } as Parameters<typeof createArticle>[1]);
+    const original = await direkt({
+      lines: [{ ...monitor, detail: "Seriennummer: SN-1" }],
+      buyerOrderReference: "B-1",
+      despatchAdviceReference: "LS-1",
+      receivingAdviceReference: "WE-1",
+    });
+    const copy = await rechnungen.confirmationCopy(original.id);
+    expect(copy.lines[0]!.detail).not.toContain("SN-1");
+    expect(copy.references).toMatchObject({ buyerOrderReference: "B-1", despatchAdviceReference: "", receivingAdviceReference: "" });
+    await stornieren(original.id);
+    const ersatz = await rechnungen.confirmationCopy(original.id);
+    expect(ersatz.lines[0]!.detail).toContain("SN-1");
+    expect(ersatz.references).toMatchObject({ despatchAdviceReference: "LS-1", receivingAdviceReference: "WE-1" });
   });
 
   it("nennt, was das Formular nicht kennt", async () => {
@@ -159,6 +202,42 @@ describe.skipIf(!testDatabaseUrl)("Auftragsbestätigung kopieren (Postgres)", ()
     expect((await rechnungen.confirmationCopy(confirmation.id)).notCopied).toEqual(["Gesamtrabatt 5 %", "Sprache Englisch", "Lieferanschrift"]);
     const fest = await direkt({ discount: { kind: "betrag", value: 5_000 } });
     expect((await rechnungen.confirmationCopy(fest.id)).notCopied).toEqual(["Gesamtrabatt 50,00 EUR"]);
+  });
+
+  it("nennt Markenprofil, Währung, Ansprechpartner, Zahlungsplan und Nummerierung", async () => {
+    const { markenprofilAnlegen } = await import("../stammdaten/index.ts");
+    const leer = { brand: "", email: "", phone: "", website: "", bankverbindungId: null };
+    const original = await direkt();
+    const studio = await markenprofilAnlegen(actor, { name: "Studio", ...leer });
+    const standard = (await sql`select id, name from letterhead_profiles where is_default`)[0]!;
+    const { document } = await dokument(original.id);
+    // Nur das gelesene Dokument zählt: Ein festgeschriebenes lässt sich nicht ändern, deshalb steht es auf einer eigenen Zeile
+    let counter = 900;
+    const mit = async (patch: object, profil: object) => {
+      const id = crypto.randomUUID();
+      const doc = { ...document, ...patch, number: id, seller: { ...document.seller, profil } };
+      await sql`insert into order_confirmations select (jsonb_populate_record(c, ${JSON.stringify({ id, number: id, number_counter: counter++, document: doc })}::text::jsonb)).*
+        from order_confirmations c where c.id = ${original.id}`;
+      return (await rechnungen.confirmationCopy(id)).notCopied;
+    };
+    expect(await mit({}, { id: standard.id, name: standard.name })).toEqual([]);
+    expect(
+      await mit(
+        {
+          currency: "USD",
+          buyer: { ...document.buyer, ansprechpartner: { name: "Kim Beispiel" } },
+          paymentPlan: [{}],
+          groupedNumbering: true,
+        },
+        { id: studio, name: "Studio" },
+      ),
+    ).toEqual([
+      "Markenprofil „Studio“",
+      "Währung USD, die Preise gelten jetzt in Euro",
+      "Ansprechpartner Kim Beispiel",
+      "Zahlungsplan",
+      "gegliederte Nummerierung",
+    ]);
   });
 
   it("setzt Positionen einer Behandlung mit festem Satz auf den Regelsatz und sagt es", async () => {
@@ -174,6 +253,14 @@ describe.skipIf(!testDatabaseUrl)("Auftragsbestätigung kopieren (Postgres)", ()
     const copy = await rechnungen.confirmationCopy((await direkt({ lines: [{ ...monitor, taxRate: 0 }] })).id);
     expect(copy.lines.map((line) => line.taxRate)).toEqual([0]);
     expect(copy.notCopied).toEqual([]);
+  });
+
+  it("rät bei einem heutigen Kleinunternehmer, die Preise zu prüfen", async () => {
+    const original = await direkt();
+    await sql`update company set kleinunternehmer = true`;
+    const copy = await rechnungen.confirmationCopy(original.id);
+    expect(copy.lines.map((line) => line.taxRate)).toEqual([0, 0]);
+    expect(copy.notCopied).toEqual([expect.stringMatching(/^Umsatzsteuer „Regulär.*“, prüfe die Preise$/)]);
   });
 
   it("setzt Platzhalter aus dem Standardtext wieder ein und meldet sonst einen Text mit der alten Nummer", async () => {

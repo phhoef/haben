@@ -38,7 +38,7 @@ Die Liste filterst du nach Text, **Zeitraum** (Belegdatum) und [Lieferstand](lie
 
 **Zu berechnen** zeigt Aufträge, von denen Geliefertes noch auf keiner Rechnung und keinem Entwurf steht. Wird das Angebot schon am Angebot oder über eine andere Bestätigung abgerechnet, fehlen sie. Sind [Lieferscheine ausgeblendet](einrichtung-fragen.md#bereiche-ausblenden), zählt die bestätigte Menge.
 
-In der Liste haben Auftragsbestätigungen **PDF herunterladen**, **Drucken** und, wo der Browser es kann, [**Teilen**](rechnungen-liste.md#teilen).
+In der Liste haben Auftragsbestätigungen **PDF herunterladen**, **Drucken**, [**Kopieren**](#kopieren) und, wo der Browser es kann, [**Teilen**](rechnungen-liste.md#teilen).
 
 ## Per E-Mail senden
 
@@ -87,10 +87,10 @@ Bestellt der Kunde ab oder kommt der Rest nicht mehr, wählst du auf der Seite d
 **Kopieren** auf der Seite der Bestätigung und im Menü **⋯** der Liste öffnet **Neue Auftragsbestätigung** mit den Angaben des Originals, auch eines stornierten. Gespeichert wird erst beim Festschreiben, das Original bleibt unverändert.
 
 - Übernommen werden Kunde, Positionen mit Preis, Rabatt und Steuersatz, Texte und Referenznummern. Belegdatum ist heute, die Anschrift kommt aus dem Kontakt.
-- Leistungszeitraum und ausgefüllte [Pflichtfelder](rechnungen-artikel.md#pflichtfelder) wie Seriennummern übernimmt nur die Kopie einer stornierten Bestätigung.
+- Leistungszeitraum, die Nummern von Lieferschein und Wareneingang und ausgefüllte [Pflichtfelder](rechnungen-artikel.md#pflichtfelder) wie Seriennummern übernimmt nur die Kopie einer stornierten Bestätigung.
 - Die Kopie ist ein neuer Auftrag, auch wenn das Original aus einem Angebot stammt: Am Angebot zählt sie nicht als bestätigt. Gehört der Auftrag nach einem Storno noch zum Angebot, bestätige die Menge dort neu; der Hinweis über dem Formular führt hin.
-- Der Hinweis nennt auch, was das Formular nicht kennt, etwa Gesamtrabatt, Lieferanschrift oder Reverse Charge. Galt für das Original eine Behandlung ohne Umsatzsteuer, stehen die Positionen in der Kopie auf 19 %.
-- Ist der Kunde archiviert, bleibt das Feld leer.
+- Der Hinweis nennt auch, was das Formular nicht kennt, etwa Gesamtrabatt, Lieferanschrift, Markenprofil oder Reverse Charge. Galt für das Original eine Behandlung ohne Umsatzsteuer, stehen die Positionen in der Kopie auf 19 %, außer du bist Kleinunternehmer.
+- Ist der Kunde archiviert oder der Kontakt kein Kunde mehr, bleibt das Feld leer.
 
 ## Rechnungen zur Auftragsbestätigung
 
