@@ -1,0 +1,171 @@
+import type postgres from "postgres";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+
+/** Storno einer festgeschriebenen Auftragsbestätigung (#4707): ganzer Auftrag oder offener Rest */
+describe.skipIf(!testDatabaseUrl)("Storno einer Auftragsbestätigung (Postgres)", () => {
+  let rechnungen: typeof import("./index.ts");
+  let contacts: typeof import("../stammdaten/contacts.ts");
+  let sql: postgres.Sql;
+  const actor = "test-user";
+  const heute = "2026-10-05";
+  let contactId: string;
+  const monitor = { description: "Monitor", quantity: 10_000, unit: "Stk." as const, unitPrice: 25_000, taxRate: 1900 as const };
+
+  beforeAll(async () => {
+    sql = await setupTestDb();
+    rechnungen = await import("./index.ts");
+    contacts = await import("../stammdaten/contacts.ts");
+  }, 30_000);
+
+  afterAll(async () => {
+    await sql?.end();
+  });
+
+  beforeEach(async () => {
+    await leeren(sql)`truncate delivery_notes, delivery_note_drafts, order_confirmations, quote_choices, quote_lines, quotes,
+      quote_number_counters, invoices, invoice_number_counters, journal_lines, journal_entries, contact_versions, contacts, company,
+      order_confirmation_number_counters, delivery_note_number_counters cascade`;
+    await sql`insert into company (id, name, strasse, plz, ort, email, steuernummer, ust_id, bundesland, iban, bic, bank)
+      values (1, 'Testfirma', 'Musterstraße 1', '93047', 'Regensburg', 'rechnung@example.com', '198/113/10010', 'DE123456789', 'BY',
+              'DE89370400440532013000', 'COBADEFFXXX', 'Commerzbank')`;
+    contactId = (
+      await contacts.createContact(actor, {
+        kundennummer: "",
+        name: "Nordwerk Software GmbH",
+        strasse: "Hafenstraße 5",
+        plz: "20457",
+        ort: "Hamburg",
+        land: "DE",
+        email: "",
+        ustId: "",
+        iban: "",
+        leitwegId: "",
+        defaultFormat: null,
+      })
+    ).id;
+  });
+
+  async function bestaetigen(extra: Record<string, unknown>) {
+    const input = rechnungen.orderConfirmationInputSchema.parse({ issueDate: "2026-10-02", ...extra });
+    return (await rechnungen.createOrderConfirmation(actor, input, heute, { id: crypto.randomUUID() })).confirmation;
+  }
+  const bestaetigung = () => bestaetigen({ contactId, lines: [monitor] });
+
+  const entwurf = async (id: string, quantity: number) =>
+    (await rechnungen.createDeliveryNoteDraft(actor, id, heute, { lines: [{ position: 1, quantity }] })).id;
+  async function liefern(id: string, quantity: number) {
+    const note = await entwurf(id, quantity);
+    await rechnungen.finalizeDeliveryNote(actor, note);
+    return note;
+  }
+  async function korrigieren(noteId: string, quantity: number) {
+    const { id } = await rechnungen.correctDeliveryNote(actor, noteId, heute);
+    await rechnungen.updateDeliveryNoteDraft(actor, id, { issueDate: heute, deliveryDate: heute, note: "", lines: [{ position: 1, quantity }] });
+    await rechnungen.finalizeDeliveryNote(actor, id);
+    return id;
+  }
+  const stornieren = (id: string, reason = "") => rechnungen.cancelOrderConfirmation(actor, { id, reason }, heute);
+  const stand = async (id: string) => (await rechnungen.deliveryStatusByConfirmation([id])).get(id);
+  const offen = async (id: string) => (await rechnungen.confirmationDeliveryState(id))!.lines.map((line) => line.open);
+  const mengen = async (invoiceId: string) =>
+    (await sql`select quantity from invoice_lines where invoice_id = ${invoiceId}`).map((line) => Number(line.quantity));
+
+  it("storniert nach 6 von 10 den Rest und lässt Beleg und PDF unverändert", async () => {
+    const { id } = await bestaetigung();
+    await liefern(id, 6_000);
+    const beleg = () => sql`select to_jsonb(c) as row from order_confirmations c where id = ${id}`;
+    const vorher = await beleg();
+    expect(await stornieren(id, "  vom Kunden abbestellt ")).toEqual({ date: heute });
+    expect(await stand(id)).toBe("restCancelled");
+    expect(await offen(id)).toEqual([0]);
+    expect((await rechnungen.confirmationDeliveryState(id))!.cancelled).toEqual({ date: heute, reason: "vom Kunden abbestellt" });
+    expect(await beleg()).toEqual(vorher);
+  });
+
+  it("storniert ohne Lieferung den ganzen Auftrag, aber nur einmal", async () => {
+    const { id } = await bestaetigung();
+    await stornieren(id);
+    expect(await stand(id)).toBe("cancelled");
+    await expect(stornieren(id)).rejects.toThrow("ist schon storniert");
+    await expect(rechnungen.confirmationToInvoice(actor, id, heute)).rejects.toThrow();
+  });
+
+  it("gleichzeitig zweimal storniert gibt es ein Storno", async () => {
+    const { id } = await bestaetigung();
+    const ergebnisse = await Promise.allSettled([stornieren(id), stornieren(id)]);
+    expect(ergebnisse.map((r) => r.status).sort()).toEqual(["fulfilled", "rejected"]);
+  });
+
+  it("lehnt ab, wenn alles geliefert ist oder ein Lieferscheinentwurf offen ist", async () => {
+    const ganz = await bestaetigung();
+    await liefern(ganz.id, 10_000);
+    await expect(stornieren(ganz.id)).rejects.toThrow("ganz geliefert");
+    const mitEntwurf = await bestaetigung();
+    const note = await entwurf(mitEntwurf.id, 1_000);
+    await expect(stornieren(mitEntwurf.id)).rejects.toThrow("Lieferscheinentwurf");
+    await rechnungen.deleteDeliveryNoteDraft(actor, note);
+    await stornieren(mitEntwurf.id);
+  });
+
+  it("sperrt neue Lieferscheine, bestehende bleiben korrigierbar und stornierbar", async () => {
+    const { id } = await bestaetigung();
+    const note = await liefern(id, 6_000);
+    // Ein offener Korrekturentwurf ändert nur eine bestehende Lieferung und sperrt das Storno nicht
+    const { id: korrektur } = await rechnungen.correctDeliveryNote(actor, note, heute);
+    await stornieren(id);
+    await expect(entwurf(id, 1_000)).rejects.toThrow("storniert");
+    await rechnungen.finalizeDeliveryNote(actor, korrektur);
+    const kleiner = await korrigieren(korrektur, 4_000);
+    expect(await stand(id)).toBe("restCancelled");
+    await rechnungen.cancelDeliveryNote(actor, kleiner, heute);
+    expect(await stand(id)).toBe("cancelled");
+  });
+
+  it("berechnet danach nur Geliefertes, das noch nicht berechnet ist", async () => {
+    const { id } = await bestaetigung();
+    const note = await liefern(id, 6_000);
+    await rechnungen.confirmationToInvoice(actor, id, heute, { quantities: [{ position: 1, quantity: 2_000 }] });
+    await stornieren(id);
+    await expect(rechnungen.confirmationToInvoice(actor, id, heute, { quantities: [{ position: 1, quantity: 5_000 }] })).rejects.toThrow();
+    expect(await mengen((await rechnungen.confirmationToInvoice(actor, id, heute)).id)).toEqual([4_000]);
+    await expect(rechnungen.confirmationToInvoice(actor, id, heute)).rejects.toThrow();
+    // Eine kleinere Korrektur danach macht keine Rechnung ungültig
+    await korrigieren(note, 5_000);
+    await expect(rechnungen.confirmationToInvoice(actor, id, heute)).rejects.toThrow();
+  });
+
+  it("gibt die stornierte Menge am Angebot frei, sie lässt sich neu bestätigen", async () => {
+    const draft = await rechnungen.createQuoteDraft(actor, {
+      contactId,
+      issueDate: "2026-10-01",
+      validUntil: "2026-10-31",
+      serviceFrom: null,
+      serviceTo: null,
+      note: "",
+      lines: [monitor],
+    } as never);
+    const quote = await rechnungen.finalizeQuote(actor, draft.id);
+    await rechnungen.setQuoteDecision(actor, quote.id, "angenommen");
+    await sql`update quotes set decided_at = '2026-10-01T10:00:00+02:00' where id = ${quote.id}`;
+    const { id } = await bestaetigen({ quoteId: quote.id });
+    await liefern(id, 6_000);
+    const bestaetigt = async () => (await rechnungen.confirmationQuotePreview(quote.id)).lines.map((line) => line.confirmed);
+    expect(await bestaetigt()).toEqual([10_000]);
+    await stornieren(id);
+    expect(await bestaetigt()).toEqual([6_000]);
+    await bestaetigen({ quoteId: quote.id, lines: [{ position: 1, quantity: 4_000 }] });
+    expect(await bestaetigt()).toEqual([10_000]);
+    expect((await sql`select decision from quotes where id = ${quote.id}`)[0]!.decision).toBe("angenommen");
+  });
+
+  it("lässt sich in der Datenbank weder ändern noch löschen und steht im Audit-Log", async () => {
+    const { id } = await bestaetigung();
+    await stornieren(id, "Irrtum");
+    await expect(sql`update order_confirmation_cancellations set reason = 'anders'`).rejects.toThrow();
+    await expect(sql`delete from order_confirmation_cancellations`).rejects.toThrow();
+    await expect(sql`truncate order_confirmation_cancellations`).rejects.toThrow();
+    const log = await sql`select actor, action from audit_log where table_name = 'order_confirmation_cancellations' order by id desc limit 1`;
+    expect(log).toMatchObject([{ actor, action: "INSERT" }]);
+  });
+});

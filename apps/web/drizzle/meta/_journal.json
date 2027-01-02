@@ -5055,6 +5055,20 @@
       "when": 1798841612701,
       "tag": "0721_fremdrechnung_ruecknahme_trigger",
       "breakpoints": true
+    },
+    {
+      "idx": 722,
+      "version": "7",
+      "when": 1798906322126,
+      "tag": "0722_auftragsbestaetigung_storno",
+      "breakpoints": true
+    },
+    {
+      "idx": 723,
+      "version": "7",
+      "when": 1798906326238,
+      "tag": "0723_auftragsbestaetigung_storno_trigger",
+      "breakpoints": true
     }
   ]
 }

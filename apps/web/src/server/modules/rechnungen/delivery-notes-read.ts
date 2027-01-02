@@ -328,7 +328,7 @@ export async function listDeliveryNoteIds(query: {
 export async function confirmationDeliveryState(confirmationId: string) {
   const [exists] = await db.select({ id: confirmations.id, quoteId: confirmations.quoteId }).from(confirmations).where(eq(confirmations.id, confirmationId));
   if (!exists) return null;
-  const [{ confirmation, order }, draftRows, notes, invoiced] = await Promise.all([
+  const [{ confirmation, order, cancelled }, draftRows, notes, invoiced] = await Promise.all([
     orderState(db, confirmationId),
     // Ein Korrekturentwurf ersetzt einen Lieferschein und zählt nicht zusätzlich als Entwurf (#2711)
     db
@@ -346,6 +346,7 @@ export async function confirmationDeliveryState(confirmationId: string) {
   const invoices = await invoicesOfConfirmation(confirmationId, exists.quoteId);
   const doc = confirmation.document;
   return {
+    cancelled,
     // Texte und Leistungszeitraum für eine Auftragsverwaltung, die daraus Kommission und Liefertermin liest
     texts: {
       intro: doc.intro ?? "",
@@ -364,7 +365,7 @@ export async function confirmationDeliveryState(confirmationId: string) {
       confirmed: line.quantity,
       delivered: line.delivered,
       inDrafts: inDrafts.get(line.position) ?? 0,
-      open: deliveryRemainder(line.quantity, line.delivered),
+      open: deliveryRemainder(line.effective, line.delivered),
       invoiced: invoiced.final.get(line.position) ?? 0,
       invoicedInDrafts: invoiced.drafts.get(line.position) ?? 0,
     })),

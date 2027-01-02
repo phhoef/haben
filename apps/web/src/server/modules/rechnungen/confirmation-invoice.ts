@@ -52,11 +52,16 @@ export async function confirmationFrame(invoiceId: string) {
   const inv = schema.invoices;
   const [invoice] = await db.select({ confirmationId: inv.orderConfirmationId, kind: inv.kind, status: inv.status }).from(inv).where(eq(inv.id, invoiceId));
   if (!invoice?.confirmationId || invoice.kind !== "rechnung" || invoice.status !== "draft") return [];
-  const [{ order }, { final, drafts }] = await Promise.all([orderState(db, invoice.confirmationId), invoicedByPosition(db, invoice.confirmationId, invoiceId)]);
+  const [{ order, cancelled }, { final, drafts }] = await Promise.all([
+    orderState(db, invoice.confirmationId),
+    invoicedByPosition(db, invoice.confirmationId, invoiceId),
+  ]);
   return order.map((line) => ({
     position: line.position,
     unit: line.unit,
-    confirmed: line.quantity,
+    confirmed: line.effective,
+    /** Nach dem Storno der Bestätigung gilt nur noch das Gelieferte (#4707) */
+    cancelled: cancelled !== null,
     others: (final.get(line.position) ?? 0) + (drafts.get(line.position) ?? 0),
   }));
 }
@@ -80,29 +85,37 @@ export interface ConfirmationInvoiceOptions {
 
 type Order = Awaited<ReturnType<typeof orderState>>["order"];
 
-/** Menge je Position für die neue Rechnung; nur Positionen über 0. Mit `deliveries` höchstens, was sie geliefert haben */
+/**
+ * Menge je Position für die neue Rechnung; nur Positionen über 0. Mit `deliveries` höchstens, was sie geliefert haben. Nach dem
+ * Storno der Bestätigung (#4707) gilt das auch für genannte Mengen: Mehr als das Gelieferte ist nicht mehr zu berechnen.
+ */
 function chosenQuantities(
   order: Order,
   invoiced: Awaited<ReturnType<typeof invoicedByPosition>>,
   options: ConfirmationInvoiceOptions,
   deliveries: Delivery[] | null,
+  cancelled: boolean,
 ) {
+  const notInvoiced = (position: number, upTo: number) => upTo - (invoiced.final.get(position) ?? 0) - (invoiced.drafts.get(position) ?? 0);
   if (options.quantities) {
-    const known = new Set(order.map((line) => line.position));
+    const known = new Map(order.map((line) => [line.position, line]));
     const seen = new Set<number>();
-    options.quantities.forEach(({ position }, i) => {
-      if (!known.has(position))
-        throw new LineDetailError(`Position ${position} gehört nicht zur Auftragsbestätigung.`, { felder: [`quantities.${i}.position`] });
+    options.quantities.forEach(({ position, quantity }, i) => {
+      const line = known.get(position);
+      if (!line) throw new LineDetailError(`Position ${position} gehört nicht zur Auftragsbestätigung.`, { felder: [`quantities.${i}.position`] });
       if (seen.has(position)) throw new LineDetailError(`Position ${position} steht zweimal in quantities.`, { felder: [`quantities.${i}.position`] });
       seen.add(position);
+      if (cancelled && quantity > Math.max(0, notInvoiced(position, line.effective)))
+        throw new LineDetailError(`Die Auftragsbestätigung ist storniert; von Position ${position} lässt sich nur noch Geliefertes berechnen.`, {
+          felder: [`quantities.${i}.quantity`],
+        });
     });
     return new Map(options.quantities.filter((q) => q.quantity > 0).map((q) => [q.position, q.quantity]));
   }
   return new Map(
     order.flatMap((line) => {
       const delivered = deliveries?.filter((d) => d.position === line.position).reduce((sum, d) => sum + d.quantity, 0);
-      const base = Math.min(delivered ?? line.quantity, line.quantity);
-      const open = base - (invoiced.final.get(line.position) ?? 0) - (invoiced.drafts.get(line.position) ?? 0);
+      const open = notInvoiced(line.position, Math.min(delivered ?? line.quantity, line.quantity));
       return open > 0 ? [[line.position, open] as const] : [];
     }),
   );
@@ -190,16 +203,15 @@ export async function confirmationToInvoice(actor: string, confirmationId: strin
   return withActor(actor, async (tx) => {
     // ponytail: eine Sperre für alle Bestätigungen, Rechnungen dazu entstehen selten gleichzeitig
     await lockConfirmationBilling(tx);
-    const { confirmation, order } = await orderState(tx, confirmationId);
+    const { confirmation, order, cancelled } = await orderState(tx, confirmationId);
     const quote = await lockedQuote(tx, confirmation.quoteId, confirmationId);
     const invoiced = await invoicedByPosition(tx, confirmationId);
     // Menge und Zeitraum aus denselben Zeilen, sonst passten sie nach einem gleichzeitigen Storno nicht zusammen
-    const deliveries = options.scope === "geliefert" && !options.quantities ? await deliveriesOfConfirmation(tx, confirmationId) : null;
-    const chosen = chosenQuantities(order, invoiced, options, deliveries);
+    const onlyDelivered = options.scope === "geliefert" || cancelled !== null;
+    const deliveries = onlyDelivered && !options.quantities ? await deliveriesOfConfirmation(tx, confirmationId) : null;
+    const chosen = chosenQuantities(order, invoiced, options, deliveries, cancelled !== null);
     if (chosen.size === 0) {
-      throw new ConfirmationInvoiceError(
-        options.scope === "geliefert" ? "Es ist nichts geliefert, das noch nicht berechnet ist." : "Alle Positionen sind schon berechnet.",
-      );
+      throw new ConfirmationInvoiceError(onlyDelivered ? "Es ist nichts geliefert, das noch nicht berechnet ist." : "Alle Positionen sind schon berechnet.");
     }
     const doc = confirmation.document;
     // Eine ganz zurückgenommene Rechnung steht mit Menge 0 da

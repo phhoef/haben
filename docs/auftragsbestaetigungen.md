@@ -12,7 +12,7 @@ Mit einer Auftragsbestätigung hältst du fest, was dein Kunde bestellt hat. [Li
 
 Eine **festgeschriebene Auftragsbestätigung** hat eine eigene Nummer, ab Werk `AB-2026-001` ([Nummernformat](einrichtung-nummern.md#nummernformat)), und ein gespeichertes PDF, das ihre Seite zeigt.
 
-Sie bucht nichts und erzeugt keine Rechnung. Eine festgeschriebene Auftragsbestätigung lässt sich weder ändern noch löschen.
+Sie bucht nichts und erzeugt keine Rechnung. Eine festgeschriebene Auftragsbestätigung lässt sich weder ändern noch löschen, aber [stornieren](#stornieren).
 
 Du legst sie an:
 
@@ -60,6 +60,19 @@ Bestellt der Kunde in mehreren Schritten, etwa erst 5 und später 15 von 20 Lize
 Lieferschein und Rechnung zur Bestätigung rechnen mit ihren Mengen.
 
 Ersetzt eine neue eine frühere, etwa 8 statt 5 Lizenzen, rechne nur die neue ab: Haben erkennt das nicht, solange beide zusammen im Angebot bleiben.
+
+## Stornieren
+
+Bestellt der Kunde ab oder kommt der Rest nicht mehr, wählst du auf der Seite der Bestätigung **Stornieren**, nach einer Teillieferung **Rest stornieren**, auf Wunsch mit einem Grund. Storniert ist dann alles, was noch nicht geliefert ist. In der Liste und im Seitenkopf steht **Storniert** oder **Rest storniert**. Zurücknehmen lässt sich das nicht.
+
+- Beleg und PDF bleiben unverändert, und der Kunde bekommt von Haben keine Nachricht.
+- Neue Lieferscheine gibt es nicht mehr. Bestehende gelten weiter und lassen sich korrigieren und stornieren.
+- Einen Lieferscheinentwurf zur Bestätigung schreibst du vorher fest oder löschst ihn.
+- Berechnen lässt sich nur noch, was geliefert und noch auf keiner Rechnung ist. Bestehende Rechnungen bleiben; steht darauf mehr als geliefert, weist die Bestätigung darauf hin.
+- Das Angebot bleibt angenommen. Die stornierte Menge gilt dort als nicht bestätigt, du kannst sie neu bestätigen.
+
+> [!IMPORTANT]
+> Schreibe vor dem Storno die Rechnung, wenn du ohne Lieferschein geleistet hast oder die Bestätigung einen festen Rabattbetrag hat: Danach zählt nur, was auf Lieferscheinen steht, und ein fester Rabattbetrag lässt sich nicht auf eine Teilmenge berechnen.
 
 ## Rechnungen zur Auftragsbestätigung
 

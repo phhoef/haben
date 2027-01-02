@@ -186,6 +186,24 @@ test("Auftrag direkt bestätigen und das gespeicherte PDF abrufen", async () => 
   await expect(page.getByRole("link", { name: /^AB-\d{4}-002(?!\d)/ })).toBeVisible();
 });
 
+test("Auftragsbestätigung stornieren: Dialog mit Grund, danach kein Lieferschein mehr (#4707)", async () => {
+  await go("/auftragsbestaetigungen");
+  await page.getByRole("link", { name: /^AB-\d{4}-003(?!\d)/ }).click();
+  await page.waitForURL(/auftragsbestaetigungen\/[0-9a-f-]{36}$/);
+  await page.getByRole("button", { name: "Stornieren", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("Das lässt sich nicht zurücknehmen.");
+  await dialog.getByLabel("Grund (optional)").fill("vom Kunden abbestellt");
+  expect(await axeVerstoesse(page)).toEqual([]);
+  await bestaetigen(page, "Stornieren");
+  await expect(page.getByRole("region", { name: "Storno" })).toContainText("Grund: vom Kunden abbestellt");
+  await expect(page.locator(".title-with-status .status")).toHaveText("Storniert");
+  await expect(page.getByRole("button", { name: "Stornieren", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Lieferschein anlegen" })).toHaveCount(0);
+  await go("/auftragsbestaetigungen");
+  await expect(page.getByRole("link", { name: /^AB-\d{4}-003(?!\d)/ })).toContainText("Storniert");
+});
+
 test("Lieferscheine zur Auftragsbestätigung: eigene Nummer, Restmenge, Übermenge als Hinweis (#2479)", async () => {
   // axe an Bestätigung, Entwurf und festgeschriebenem Lieferschein, am Desktop und am Handy
   test.slow();
