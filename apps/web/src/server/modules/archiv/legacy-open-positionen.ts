@@ -77,6 +77,10 @@ const asPositions = (lines: readonly Line[]): Belegposition[] =>
     .sort((a, b) => b.taxRate - a.taxRate)
     .map(({ category, taxRate, net, tax }, i) => ({ position: i + 1, category, ownAccountId: null, taxRate, net, tax, description: "", originalNet: null }));
 
+/** Ohne Vorsteuerabzug ist Einfuhrumsatzsteuer „Sonstiges“, zusammengefasst mit dem, was dort im selben Satz schon steht (#4621) */
+export const einfuhrAlsSonstiges = (positionen: readonly Belegposition[]): Belegposition[] =>
+  asPositions(mergedLines(positionen.map((p) => ({ ...p, category: p.category === "einfuhrumsatzsteuer" ? "sonstiges" : (p.category as ExpenseCategory) }))));
+
 /**
  * Warum die Kategorien der Positionen nicht gelten: `amounts` = ihre Beträge ergeben nicht Netto und Satz des Belegs, oder Plus und
  * Minus stehen im selben Satz; `unsplit` = mehrere Kategorien ohne Betrag je Kategorie.

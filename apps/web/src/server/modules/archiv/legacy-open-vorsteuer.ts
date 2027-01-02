@@ -4,6 +4,7 @@ import { betriebeDerPositionen, wirksameVorsteuer, type Belegposition } from "..
 import { kleinunternehmerStand } from "../stammdaten/index.ts";
 import type { openBooks } from "../buchhaltung/index.ts";
 import { belegterLeistungszeitraum } from "./legacy-leistung.ts";
+import { einfuhrAlsSonstiges } from "./legacy-open-positionen.ts";
 
 /* Vorsteuer eines übernommenen Ausgabebelegs (legacy-open-uebernahme.ts): was Haben abzieht und was das Altprogramm gemeldet hat. */
 
@@ -96,9 +97,9 @@ export async function vorsteuerDerUebernahme(
   const vorsteuer = vorsteuerBei(kleinunternehmerBeimBezug(stand, { belegdatum: voucher.date, leistungVon: serviceFrom, leistungBis: serviceTo }));
   // Auch am Belegdatum gilt der Wechsel zum Kleinunternehmer ab dem 1. Januar, sonst verlangte die Notiz bei gleichem Tag eine Berichtigung
   const amBelegdatum = vorsteuerBei(kleinunternehmerBeimBezug(stand, { belegdatum: voucher.date }));
-  return {
-    ...vorsteuer,
-    meldung: vorsteuerMeldung(amBelegdatum, vorsteuer),
-    positionen: positionen.map((p) => (istEinfuhr(p) && vorsteuer.anteile.get(p) !== VOLLER_ABZUG ? { ...p, category: "sonstiges" } : p)),
-  };
+  const meldung = vorsteuerMeldung(amBelegdatum, vorsteuer);
+  if (!positionen.some((p) => istEinfuhr(p) && vorsteuer.anteile.get(p) !== VOLLER_ABZUG)) return { ...vorsteuer, meldung, positionen };
+  // Alle Positionen gehören zum selben Betrieb: Zieht die Einfuhrumsatzsteuer nichts ab, zieht keine etwas ab
+  const ohneEinfuhr = einfuhrAlsSonstiges(positionen);
+  return { ...vorsteuer, meldung, positionen: ohneEinfuhr, anteile: new Map(ohneEinfuhr.map((p) => [p, 0] as const)) };
 }

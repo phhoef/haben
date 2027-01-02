@@ -181,6 +181,20 @@ describe.skipIf(!testDatabaseUrl)("Übernahme offener Belege mit Einfuhrumsatzst
     expect(note).toMatch(/für die Zeit der Zahlung; die Einfuhrumsatzsteuer für die Zeit der Einfuhr \(Kz 62\)\.$/);
   });
 
+  it.each(["kleinunternehmer", "ohne_vorsteuerabzug"])("ohne Vorsteuerabzug (%s) mit Zoll: eine Position „Sonstiges“", async (spalte) => {
+    await sql`update company set ${sql(spalte)} = true`;
+    const beleg = await uebernommen([EINFUHR, ZOLL]);
+    expect(beleg.kategorien).toEqual([["sonstiges", 0, 24_500, 0]]);
+    expect(beleg.note).toBe("Aus Lexware Office übernommen.");
+  });
+
+  it("Gutschrift nach dem Wechsel zur Regelbesteuerung: nachtragen für die Zeit der Gutschrift", async () => {
+    await sql`update company set regelbesteuerung_ab = '2026-01-01'`;
+    const { note } = await uebernommen([{ ...EINFUHR, net: -20_000 }], "2026-01-10");
+    expect(note).toContain("trage sie für die Zeit der Gutschrift nach");
+    expect(note).not.toContain("Einfuhr");
+  });
+
   it("Gutschrift: die Erstattung mindert die gezahlte Vorsteuer, Kz 62 bleibt 0", async () => {
     const beleg = await uebernommen([{ ...EINFUHR, net: -20_000 }]);
     expect(beleg.kategorien).toEqual([["einfuhrumsatzsteuer", 0, -20_000, 0]]);

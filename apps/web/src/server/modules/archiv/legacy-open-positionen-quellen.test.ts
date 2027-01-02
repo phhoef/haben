@@ -63,6 +63,17 @@ describe("Einfuhrumsatzsteuer aus Lexware Office (#4621)", () => {
     expect(positions("papierkram", [einfuhr], {}, nullSatz(20_000)).lines).toEqual([["sonstiges", 0, 20_000, 0]]);
   });
 
+  it("mit Steuer darauf neben einer anderen Kategorie oder laut Beleg bleibt es „Sonstiges“", () => {
+    expect(positions("lexoffice", [row("e", "Einfuhrumsatzsteuer"), row("p", "Porto", 1_000, 190)])).toEqual({
+      problem: null,
+      lines: [
+        ["sonstiges", 1900, 10_000, 1_900],
+        ["porto", 1900, 1_000, 190],
+      ],
+    });
+    expect(positions("lexoffice", [einfuhr], {}, [{ rate: 1900, net: 20_000, tax: 3_800 }]).lines).toEqual([["sonstiges", 1900, 20_000, 3_800]]);
+  });
+
   it("passen die Kategorien nicht zu den Beträgen, gilt sie nicht für den ganzen Beleg", () => {
     const { problem, lines } = positions("lexoffice", [einfuhr, row("p", "Porto", 1_000, 0, 0)], {}, nullSatz(25_000));
     expect(problem).toBe("amounts");
