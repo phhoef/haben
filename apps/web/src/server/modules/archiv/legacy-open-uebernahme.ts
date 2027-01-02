@@ -277,7 +277,7 @@ async function takeOverInvoice(
  * mit der Rückzahlung fällig wäre. Ohne „erstattet bereits Bezahltes“ verschiebt die Erstattung in Haben deshalb nichts. Ohne
  * Vorsteuerabzug gibt es keine angemeldete Vorsteuer, auf die die Notiz verweisen könnte (`vorsteuerMeldung`).
  */
-function documentNote(voucher: LegacyVoucher, meldung: VorsteuerMeldung): string {
+function documentNote(voucher: LegacyVoucher, meldung: VorsteuerMeldung, mitEinfuhr: boolean): string {
   const herkunft = sourceLabel(voucher.source);
   const gutschrift = voucher.gross < 0;
   const uebernommen = gutschrift ? `Gutschrift aus ${herkunft} übernommen` : `Aus ${herkunft} übernommen`;
@@ -294,12 +294,21 @@ function documentNote(voucher: LegacyVoucher, meldung: VorsteuerMeldung): string
   const nachtragen = gutschrift
     ? "trage sie für die Zeit der Gutschrift nach, bei einer Leistung danach für die Zeit der Leistung"
     : "trage sie für die Zeit nach, in der du Leistung und Rechnung beide hattest, bei Zahlung nach dem Wechsel, aber vor der Leistung, für die Zeit der Zahlung";
-  return `${uebernommen}; ${steuer} ist dort nicht angemeldet (Kleinunternehmer am Belegdatum), ${nachtragen}.`;
+  // Einfuhrumsatzsteuer ist ohne Rechnung und Zahlung abziehbar, sobald sie entstanden ist (§ 15 Abs. 1 Satz 1 Nr. 2 UStG, Abschn. 15.8
+  // Abs. 7 UStAE); wird sie erstattet, zählt wie bei jeder Gutschrift deren Zeit (§ 17 Abs. 3 UStG)
+  const einfuhr = "für die Zeit der Einfuhr";
+  const wann =
+    !mitEinfuhr || gutschrift
+      ? nachtragen
+      : voucher.tax === 0
+        ? `trage sie ${einfuhr} nach (Kz 62)`
+        : `${nachtragen}; die Einfuhrumsatzsteuer ${einfuhr} (Kz 62)`;
+  return `${uebernommen}; ${steuer} ist dort nicht angemeldet (Kleinunternehmer am Belegdatum), ${wann}.`;
 }
 
 /** Ohne EÜR hält blockerFor einen solchen Beleg nicht an (takeoverPositions) */
 const POSITIONS_NOTES: Record<NonNullable<PositionsProblem>, string> = {
-  amounts: "Die Kategorien der Positionen passen nicht zu den Beträgen, deshalb steht alles in der Kategorie der größten Position.",
+  amounts: "Die Kategorien der Positionen passen nicht zu den Beträgen, deshalb steht alles in einer Kategorie.",
   unsplit: "Das bisherige Programm nennt mehrere Kategorien ohne Betrag je Kategorie, deshalb steht alles in einer.",
 };
 
@@ -327,6 +336,11 @@ async function takeOverDocument(
       erkannt,
     );
     const now = new Date();
+    const notiz = documentNote(
+      voucher,
+      meldung,
+      positionen.some((p) => p.category === "einfuhrumsatzsteuer"),
+    );
     const [doc] = await tx
       .insert(schema.documents)
       .values({
@@ -340,7 +354,7 @@ async function takeOverDocument(
         documentDate: voucher.date,
         dueDate: voucher.dueDate,
         payment: "bank",
-        note: problem ? `${documentNote(voucher, meldung)} ${POSITIONS_NOTES[problem]}` : documentNote(voucher, meldung),
+        note: problem ? `${notiz} ${POSITIONS_NOTES[problem]}` : notiz,
         net: voucher.net,
         tax: voucher.tax,
         gross: voucher.gross,

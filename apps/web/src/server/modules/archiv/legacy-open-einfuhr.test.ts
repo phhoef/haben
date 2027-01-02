@@ -67,7 +67,7 @@ describe.skipIf(!testDatabaseUrl)("Übernahme offener Belege mit Einfuhrumsatzst
         'open', 'Hauptzollamt Beispiel', ${summe("net")}, ${summe("tax")}, ${gross},
         ${JSON.stringify(saetze.map((rate) => ({ rate, net: summe("net", rate), tax: summe("tax", rate) })))}::jsonb,
         ${JSON.stringify(positionen.map((p) => ({ categoryId: `cat-${p.name}`, ...p })))}::jsonb,
-        ${JSON.stringify({ status: "open", openAmount: gross, paidDate: null, items: [] })}::jsonb, '{"taxType":"net"}'::jsonb)
+        ${JSON.stringify({ status: "open", openAmount: Math.abs(gross), paidDate: null, items: [] })}::jsonb, '{"taxType":"net"}'::jsonb)
       returning id`;
     const sha = await storage.storeFile(new TextEncoder().encode("%PDF-1.4\n% ZOLL-1\n%%EOF\n"));
     await sql`insert into lexoffice_voucher_files (voucher_id, role, filename, mime_type, sha256, size)
@@ -86,7 +86,20 @@ describe.skipIf(!testDatabaseUrl)("Übernahme offener Belege mit Einfuhrumsatzst
 
   async function bezahlt(documentId: string, cents: number) {
     const betrag = (-cents / 100).toFixed(2).replace(".", ",");
-    const row = ["15.01.26", "15.01.26", "Gebucht", "Nordlicht", "Hauptzollamt Beispiel", "ZOLL-1", "Ausgang", "DE02100100100006820101", betrag, "", "", ""];
+    const row = [
+      "15.01.26",
+      "15.01.26",
+      "Gebucht",
+      "Nordlicht",
+      "Hauptzollamt Beispiel",
+      "ZOLL-1",
+      cents < 0 ? "Eingang" : "Ausgang",
+      "DE02100100100006820101",
+      betrag,
+      "",
+      "",
+      "",
+    ];
     const bytes = new TextEncoder().encode(`${HEADER}${row.map((c) => `"${c}"`).join(";")}\n`);
     await bank.importStatement(ACTOR, { bytes, filename: "januar.csv" }, null);
     const [tx] = await sql`select id from bank_transactions`;
@@ -155,7 +168,32 @@ describe.skipIf(!testDatabaseUrl)("Übernahme offener Belege mit Einfuhrumsatzst
     await sql`update company set regelbesteuerung_ab = '2026-01-01'`;
     const beleg = await uebernommen([EINFUHR], "2026-01-10");
     expect(beleg.kategorien).toEqual([["einfuhrumsatzsteuer", 0, 20_000, 0]]);
-    expect(beleg.note).toContain("nicht angemeldet (Kleinunternehmer am Belegdatum)");
+    // § 15 Abs. 1 Satz 1 Nr. 2 UStG verlangt anders als Nr. 1 weder Rechnung noch Zahlung
+    expect(beleg.note).toBe(
+      "Aus Lexware Office übernommen; die Vorsteuer ist dort nicht angemeldet (Kleinunternehmer am Belegdatum), trage sie für die Zeit der Einfuhr nach (Kz 62).",
+    );
+  });
+
+  it("dasselbe mit Porto: die Notiz nennt beide Zeiträume", async () => {
+    await sql`update company set regelbesteuerung_ab = '2026-01-01'`;
+    const { note } = await uebernommen([EINFUHR, PORTO], "2026-01-10");
+    expect(note).toContain("trage sie für die Zeit nach, in der du Leistung und Rechnung beide hattest");
+    expect(note).toMatch(/für die Zeit der Zahlung; die Einfuhrumsatzsteuer für die Zeit der Einfuhr \(Kz 62\)\.$/);
+  });
+
+  it("Gutschrift: die Erstattung mindert die gezahlte Vorsteuer, Kz 62 bleibt 0", async () => {
+    const beleg = await uebernommen([{ ...EINFUHR, net: -20_000 }]);
+    expect(beleg.kategorien).toEqual([["einfuhrumsatzsteuer", 0, -20_000, 0]]);
+    await bezahlt(beleg.id, -20_000);
+    expect(await euer()).toEqual({ vorsteuer: -20_000, gewinn: 20_000 });
+    expect(await kz62()).toEqual([0, 0]);
+  });
+
+  it("GmbH: passen die Kategorien nicht zu den Beträgen, nennt die Notiz keine falsche Kategorie", async () => {
+    await sql`update company set rechtsform = 'gmbh'`;
+    const beleg = await uebernommen([EINFUHR, { ...ZOLL, name: "Porto", net: -500 }]);
+    expect(beleg.kategorien).toEqual([["sonstiges", 0, 19_500, 0]]);
+    expect(beleg.note).toMatch(/passen nicht zu den Beträgen, deshalb steht alles in einer Kategorie\.$/);
   });
 
   it("Leistung erst nach dem Wechsel zum Kleinunternehmer: Betriebsausgabe, und die Notiz nennt die zu berichtigende Anmeldung", async () => {

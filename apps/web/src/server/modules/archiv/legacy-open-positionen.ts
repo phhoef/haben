@@ -84,8 +84,8 @@ const asPositions = (lines: readonly Line[]): Belegposition[] =>
 export type PositionsProblem = "amounts" | "unsplit" | null;
 
 /**
- * Positionen für die Übernahme. Mit `problem` gilt überall die Kategorie der größten Position. Bei EÜR zöge das womöglich zu viel
- * ab und wäre mit dem Übernehmen gesperrt; dort hält blockerFor den Beleg vorher an.
+ * Positionen für die Übernahme. Mit `problem` gilt überall die Kategorie der größten Position, statt Einfuhrumsatzsteuer
+ * „Sonstiges“. Bei EÜR zöge das womöglich zu viel ab und wäre mit dem Übernehmen gesperrt; dort hält blockerFor den Beleg vorher an.
  */
 export function takeoverPositions(voucher: PositionedVoucher, known: SevdeskAccountCategories): { positions: Belegposition[]; problem: PositionsProblem } {
   const amounts = voucher.taxes.map((t) => ({ taxRate: t.rate, net: t.net, tax: t.tax }));
