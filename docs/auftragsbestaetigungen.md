@@ -68,7 +68,7 @@ Bestellt der Kunde ab oder kommt der Rest nicht mehr, wählst du auf der Seite d
 - Beleg und PDF bleiben unverändert, und der Kunde bekommt von Haben keine Nachricht.
 - Neue Lieferscheine gibt es nicht mehr. Bestehende gelten weiter und lassen sich korrigieren und stornieren.
 - Einen Lieferscheinentwurf zur Bestätigung schreibst du vorher fest oder löschst ihn.
-- Berechnen lässt sich nur noch, was geliefert und noch auf keiner Rechnung ist. Bestehende Rechnungen bleiben, auch ihre Ersatzrechnung geht weiter; steht darauf mehr als geliefert, weist die Bestätigung darauf hin.
+- Eine neue Rechnung übernimmt nur noch, was geliefert und noch auf keiner Rechnung ist; trägst du im Entwurf mehr ein, weist Haben darauf hin. Bestehende Rechnungen bleiben, auch ihre Ersatzrechnung geht weiter; steht darauf mehr als geliefert, weist die Bestätigung darauf hin.
 - Das Angebot bleibt angenommen. Die stornierte Menge gilt dort als nicht bestätigt, du kannst sie neu bestätigen, soweit sie nicht schon berechnet ist. Bei festem Rabattbetrag geht das nur mit der [ganzen Menge](#positionen-und-teilmengen-bestätigen).
 
 > [!IMPORTANT]
@@ -90,7 +90,7 @@ Eine Integration legt solche Entwürfe über die [REST-API](api-angebote.md#rech
 
     Bei einer Bestätigung ohne Angebot kommen auch fehlende Bestellung und Vertrag vom Kunden.
 - Mit Überschrift und Zwischensumme einer Position, die nicht auf den Entwurf kommt, verfährt Haben wie bei [Teilmengen](#positionen-und-teilmengen-bestätigen). Die Mengen änderst du im Entwurf.
-- Bei **Nur Geliefertes berechnen** ist der Leistungszeitraum das erste bis letzte Lieferdatum der Lieferungen, die noch auf keiner Rechnung stehen.
+- Bei **Nur Geliefertes berechnen** und nach dem [Storno der Bestätigung](#stornieren) ist der Leistungszeitraum das erste bis letzte Lieferdatum der Lieferungen, die noch auf keiner Rechnung stehen.
 
     Bei [Soll-Versteuerung](umsatzsteuer-kennzahlen.md#leistungstag-bei-soll-versteuerung) zählt die ganze Rechnung im Monat des letzten Tags: Reichen die Lieferungen über mehrere Monate, kürze im Entwurf Mengen und Zeitraum auf einen Monat und wähle die Funktion für den Rest noch einmal.
 - Prüfe den Zeitraum im Entwurf, wenn eine andere Rechnung storniert oder über eine Menge korrigiert ist oder vor ihrem Lieferschein entstand: Welche Lieferung zu welcher Rechnung gehört, schließt Haben aus Datum, Menge und Reihenfolge.

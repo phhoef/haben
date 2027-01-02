@@ -93,6 +93,6 @@ Als geliefert zählen nur festgeschriebene Lieferscheine, die weder storniert no
 
 Ist nichts mehr zu berechnen oder wird das Angebot der Bestätigung schon am Angebot oder über eine [sich überschneidende Auftragsbestätigung](auftragsbestaetigungen.md#rechnungen-zur-auftragsbestätigung) abgerechnet oder lässt sich ein [fester Gesamtrabatt](auftragsbestaetigungen.md#korrektur-rabatt-und-angebot) nicht aufteilen, antwortet Haben mit `409`.
 
-Eine Position, die nicht zur Bestätigung gehört (in `lineDetails`: nicht auf dieser Rechnung steht), eine doppelte Position in `quantities` und ein zu langer Text ergeben `422` mit dem Feld in `issues`. Mehr als bestätigt ist erlaubt, nach dem [Storno der Bestätigung](auftragsbestaetigungen.md#stornieren) aber nur, was geliefert und noch nicht berechnet ist.
+Eine Position, die nicht zur Bestätigung gehört (in `lineDetails`: nicht auf dieser Rechnung steht), eine doppelte Position in `quantities` und ein zu langer Text ergeben `422` mit dem Feld in `issues`. Mehr als bestätigt ist erlaubt, nach dem [Storno der Bestätigung](auftragsbestaetigungen.md#stornieren) aber nur, was geliefert und noch nicht berechnet ist (sonst `422`).
 
 Den Entwurf änderst du nur in Haben; `PATCH /rechnungen/{id}` antwortet darauf mit `409`. Festgeschrieben und versendet wird er wie jeder Entwurf aus der API: in Haben, mit externer Referenz auch über [Festschreiben und versenden](api-festschreiben.md#festschreiben-und-versenden).

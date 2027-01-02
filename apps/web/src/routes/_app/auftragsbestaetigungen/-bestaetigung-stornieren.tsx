@@ -1,10 +1,11 @@
 import { deliveryRemainder, formatCurrency } from "@haben/core";
 import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ConfirmDialog } from "../../../components/ConfirmDialog.tsx";
 import { Field } from "../../../components/Field.tsx";
 import { NoticeBanner } from "../../../components/NoticeBanner.tsx";
+import { meldungMitFokus } from "../../../lib/fokus-woanders.ts";
 import { formatDate } from "../../../lib/format.ts";
 import { useAction } from "../../../lib/use-action.ts";
 import { cancelOrderConfirmationFn, type getOrderConfirmationDetail } from "../../../server/functions/order-confirmations.ts";
@@ -18,13 +19,16 @@ type Detail = Pick<Awaited<ReturnType<typeof getOrderConfirmationDetail>>, "conf
 export function BestaetigungStornieren({ data: { confirmation, lines, cancelled, deliveryNotes } }: { data: Detail }) {
   const router = useRouter();
   const cancel = useServerFn(cancelOrderConfirmationFn);
-  const { busy, notice, run } = useAction();
+  const { busy, notice, setNotice, run } = useAction();
   const [confirming, setConfirming] = useState(false);
   const [reason, setReason] = useState("");
+  const card = useRef<HTMLElement>(null);
+  const partial = lines.some((line) => line.delivered > 0);
   if (cancelled) {
     return (
-      <section className="card" aria-labelledby="cancel-heading">
+      <section ref={card} className="card" aria-labelledby="cancel-heading">
         <h2 id="cancel-heading">Storno</h2>
+        <NoticeBanner notice={notice} />
         <p style={{ margin: 0, overflowWrap: "anywhere" }}>
           Storniert am {formatDate(cancelled.date)}.{cancelled.reason && ` Grund: ${cancelled.reason}`}
         </p>
@@ -35,17 +39,19 @@ export function BestaetigungStornieren({ data: { confirmation, lines, cancelled,
     );
   }
   if (lines.every((line) => deliveryRemainder(line.confirmed, line.delivered) === 0)) return null;
-  const partial = lines.some((line) => line.delivered > 0);
   const label = partial ? "Rest stornieren" : "Stornieren";
   const draft = deliveryNotes.some((note) => note.status === "draft" && note.replacesId === null);
-  const onCancel = () =>
-    run(async () => {
+  const onCancel = async () => {
+    const done = await run(async () => {
       setConfirming(false);
       await cancel({ data: { id: confirmation.id, reason } });
       await router.invalidate();
     });
+    // Der Knopf ist danach weg: Der Fokus geht auf die Meldung
+    if (done) setNotice(meldungMitFokus(partial ? "Der offene Rest ist storniert." : "Die Auftragsbestätigung ist storniert.", card.current));
+  };
   return (
-    <section className="card" aria-labelledby="cancel-heading">
+    <section ref={card} className="card" aria-labelledby="cancel-heading">
       <h2 id="cancel-heading">Stornieren</h2>
       <NoticeBanner notice={notice} />
       <ConfirmDialog
@@ -56,7 +62,7 @@ export function BestaetigungStornieren({ data: { confirmation, lines, cancelled,
         facts={[
           { label: "Nummer", value: confirmation.number },
           { label: "Kunde", value: confirmation.customer },
-          { label: "Brutto", value: formatCurrency(confirmation.gross, confirmation.currency) },
+          { label: partial ? "Auftrag brutto" : "Brutto", value: formatCurrency(confirmation.gross, confirmation.currency) },
         ]}
         onConfirm={onCancel}
         onClose={() => setConfirming(false)}

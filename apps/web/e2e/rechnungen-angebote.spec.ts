@@ -196,7 +196,12 @@ test("Auftragsbestätigung stornieren: Dialog mit Grund, danach kein Lieferschei
   await dialog.getByLabel("Grund (optional)").fill("vom Kunden abbestellt");
   expect(await axeVerstoesse(page)).toEqual([]);
   await bestaetigen(page, "Stornieren");
-  await expect(page.getByRole("region", { name: "Storno" })).toContainText("Grund: vom Kunden abbestellt");
+  const storno = page.getByRole("region", { name: "Storno" });
+  await expect(storno).toContainText("Grund: vom Kunden abbestellt");
+  // Der Knopf ist weg: Der Fokus steht auf der Meldung, nicht am Anfang der Seite
+  await expect(storno.getByRole("status")).toBeFocused();
+  await expect(storno.getByRole("status")).toHaveText("Die Auftragsbestätigung ist storniert.");
+  await expect(page.getByRole("region", { name: "Rechnungen" })).toContainText("Es ist nichts geliefert, das sich berechnen lässt.");
   await expect(page.locator(".title-with-status .status")).toHaveText("Storniert");
   await expect(page.getByRole("button", { name: "Stornieren", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Lieferschein anlegen" })).toHaveCount(0);
@@ -792,7 +797,7 @@ test("Rechnung zur Auftragsbestätigung: übernimmt das noch nicht Berechnete, d
   await expect(page.getByText("Entwurf gespeichert.")).toBeVisible();
   await gehe(page, bestaetigung);
   await expect(karte.getByRole("link", { name: "Rechnungsentwurf" })).toHaveCount(1);
-  await expect(karte).toContainText(/Bausatz Beta: 2 \S+ berechnet, bestätigt sind 1 /);
+  await expect(karte).toContainText(/Bausatz Beta: 2 \S+ berechnet, aber nur 1 bestätigt\./);
   await expect(karte).toContainText("Alle Positionen stehen schon auf Rechnungen.");
   await expect(karte.getByRole("button", { name: "Rechnung erstellen" })).toHaveCount(0);
   await ohneAxeVerstoesse(page, [bestaetigung]);

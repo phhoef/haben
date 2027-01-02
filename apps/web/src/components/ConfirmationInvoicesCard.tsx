@@ -58,6 +58,7 @@ export function ConfirmationInvoicesCard({
   const delivered = lines.some((line) => rest(line, Math.min(line.delivered, line.confirmed)) > 0);
   const open = cancelled ? delivered : lines.some((line) => rest(line, line.confirmed) > 0);
   const limit = (line: Line) => (cancelled ? line.delivered : line.confirmed);
+  const nothingDelivered = cancelled && lines.every((line) => line.delivered === 0);
   const over = lines.filter((line) => rest(line, limit(line)) < 0);
   return (
     <section className="card" aria-labelledby="invoices-heading">
@@ -65,14 +66,16 @@ export function ConfirmationInvoicesCard({
       <NoticeBanner notice={notice} />
       {over.map((line) => (
         <p key={line.position} className="banner">
-          {line.description}: {formatQuantity(line.invoiced + line.invoicedInDrafts)} {line.unit} berechnet, {cancelled ? "geliefert" : "bestätigt"} sind{" "}
-          {formatQuantity(limit(line))} {line.unit}.
+          {line.description}: {formatQuantity(line.invoiced + line.invoicedInDrafts)} {line.unit} berechnet, aber nur {formatQuantity(limit(line))}{" "}
+          {cancelled ? "geliefert" : "bestätigt"}.
         </p>
       ))}
       {invoices.length === 0 ? (
         <p className="small muted" style={{ margin: 0 }}>
           Noch keine Rechnung.{" "}
-          {cancelled ? "Eine neue übernimmt nur, was geliefert ist." : "Eine neue übernimmt die Positionen mit der Menge, die noch nicht berechnet ist."}
+          {cancelled
+            ? !nothingDelivered && "Eine neue übernimmt nur, was geliefert ist."
+            : "Eine neue übernimmt die Positionen mit der Menge, die noch nicht berechnet ist."}
         </p>
       ) : (
         invoices.map((invoice) => (
@@ -90,27 +93,33 @@ export function ConfirmationInvoicesCard({
           <p className="small muted">{blocked}</p>
         ) : open ? (
           <div className="actions">
-            <div className="split-btn">
+            <div className={cancelled ? "split-btn-solo" : "split-btn"}>
               <button type="button" className="btn" onClick={() => void onCreate("offen")} disabled={busy}>
                 Rechnung erstellen
               </button>
-              <MoreActionsMenu
-                label="Weitere Arten der Rechnung"
-                icon="chevron-down"
-                items={[
-                  {
-                    key: "geliefert",
-                    label: "Nur Geliefertes berechnen",
-                    disabled: busy || !delivered,
-                    hinweis: delivered ? undefined : "Nichts geliefert, das noch nicht berechnet ist",
-                    onSelect: () => void onCreate("geliefert"),
-                  },
-                ]}
-              />
+              {!cancelled && (
+                <MoreActionsMenu
+                  label="Weitere Arten der Rechnung"
+                  icon="chevron-down"
+                  items={[
+                    {
+                      key: "geliefert",
+                      label: "Nur Geliefertes berechnen",
+                      disabled: busy || !delivered,
+                      hinweis: delivered ? undefined : "Nichts geliefert, das noch nicht berechnet ist",
+                      onSelect: () => void onCreate("geliefert"),
+                    },
+                  ]}
+                />
+              )}
             </div>
           </div>
         ) : (
-          <p className="small muted">{cancelled ? "Alles Gelieferte steht schon auf Rechnungen." : "Alle Positionen stehen schon auf Rechnungen."}</p>
+          <p className="small muted">
+            {nothingDelivered
+              ? "Es ist nichts geliefert, das sich berechnen lässt."
+              : `${cancelled ? "Alles Gelieferte steht" : "Alle Positionen stehen"} schon auf Rechnungen.`}
+          </p>
         ))}
     </section>
   );

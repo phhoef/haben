@@ -36,7 +36,7 @@ export function selectionProblem(order: QuoteLine[], selection: SelectedQuantity
     if (!line) return `Position ${position} gehört nicht zum angenommenen Angebot.`;
     if (seen.has(position)) return `Position ${position} steht zweimal in der Bestätigung.`;
     seen.add(position);
-    // Ein fester Rabatt gilt für die ganze Menge; wie bei der Rechnung zur Bestätigung (#2828)
+    // Ein fester Rabatt gilt für die ganze Menge
     if (line.discountAmount !== null && quantity !== line.quantity) {
       return `Position ${position} hat einen festen Rabatt; sie lässt sich nur mit der ganzen Menge bestätigen.`;
     }
