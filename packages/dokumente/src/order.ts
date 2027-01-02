@@ -1,6 +1,7 @@
 import type { OutgoingTaxDetails } from "@haben/core";
 import { texts, type Language } from "./i18n.ts";
 import { authorData, deliveryAddressData, recipientLines, senderData, senderLine } from "./anschrift.ts";
+import { briefMitErsatzzeichen } from "./ersatzzeichen.ts";
 import {
   asDraft,
   belegText,
@@ -63,11 +64,11 @@ function confirmationData(
   };
 }
 
-export function buildConfirmationPdf(doc: QuoteDocument, date: string): Uint8Array {
+export function buildConfirmationPdf(doc: QuoteDocument, date: string): Promise<Uint8Array> {
   return renderQuotePdfData(confirmationPdfData(doc, date), date, doc);
 }
 
-export function buildNumberedConfirmationPdf(doc: NumberedConfirmationDocument): Uint8Array {
+export function buildNumberedConfirmationPdf(doc: NumberedConfirmationDocument): Promise<Uint8Array> {
   return renderQuotePdfData(numberedConfirmationPdfData(doc), doc.issueDate, doc);
 }
 
@@ -88,6 +89,8 @@ export interface DeliveryNoteDocument extends Letterhead {
   lines: Pick<InvoiceDocumentLine, "position" | "itemNumber" | "description" | "detail" | "quantity" | "unit" | "heading" | "textAfter" | "subtotalAfter">[];
   /** Nummern wie auf Angebot bzw. Rechnung (#2259); fehlt = durchgehend */
   groupedNumbering?: boolean;
+  /** Kopftext über den Positionen, etwa der Bezug auf einen Abruf */
+  intro?: string;
   note?: string;
   language?: Language;
   /** Referenzen aus Rechnung, Angebot oder Bestätigung (#389, #688); am Lieferschein ohne die Lieferscheinnummer */
@@ -98,8 +101,11 @@ export interface DeliveryNoteDocument extends Letterhead {
   replaces?: { number: string; date: string };
 }
 
-/** Lieferschein: Positionen mit Menge, ohne Preise, mit Feld für die Empfangsbestätigung */
-export function deliveryNotePdfData(doc: DeliveryNoteDocument) {
+/** Lieferschein: Positionen mit Menge, ohne Preise, mit Feld für die Empfangsbestätigung, solange die Gestaltung es nicht abschaltet */
+export function deliveryNotePdfData(lieferschein: DeliveryNoteDocument) {
+  // Der freie Lieferschein hat nichts aus einem festgeschriebenen Beleg. Mit Bezug steht □ auch in der Kundennummer, wenn man
+  // im Entwurf einen anderen Kunden gewählt hat: Woher sie kommt, weiß das Blatt nicht
+  const doc = lieferschein.reference ? briefMitErsatzzeichen(lieferschein, ["reference", "references"]) : lieferschein;
   const { seller, buyer } = doc;
   const t = texts(doc.language);
   const numbers = lineNumbers(doc.lines, doc.groupedNumbering);
@@ -155,21 +161,22 @@ export function deliveryNotePdfData(doc: DeliveryNoteDocument) {
     })),
     totals: null,
     payment: null,
-    signature: { text: t.received, label: t.signature },
+    ...(doc.options?.receiptConfirmation === false ? {} : { signature: { text: t.received, label: t.signature } }),
     qr: null,
     taxNote: null,
+    ...belegText("intro", doc.intro),
     ...belegText("note", doc.note),
     ...footerData(seller, t, doc),
   };
 }
 
-export function buildDeliveryNotePdf(doc: DeliveryNoteDocument): Uint8Array {
+export function buildDeliveryNotePdf(doc: DeliveryNoteDocument): Promise<Uint8Array> {
   return renderQuotePdfData(deliveryNotePdfData(doc), doc.date, doc);
 }
 
 /** Lieferschein im Entwurf (#2479): „ENTWURF“ über jeder Seite und statt der Nummer */
-export function buildDeliveryNoteDraftPdf(doc: Omit<DeliveryNoteDocument, "number">): DraftPdf {
+export async function buildDeliveryNoteDraftPdf(doc: Omit<DeliveryNoteDocument, "number">): Promise<DraftPdf> {
   const t = texts(doc.language);
   const data = deliveryNotePdfData({ ...doc, number: t.draft.mark });
-  return { pdf: renderQuotePdfData(asDraft(data, t), doc.date, doc), filename: draftFilename(data.title, doc.date, t) };
+  return { pdf: await renderQuotePdfData(asDraft(data, t), doc.date, doc), filename: draftFilename(data.title, doc.date, t) };
 }

@@ -62,6 +62,7 @@ export async function confirmationFrame(invoiceId: string) {
 }
 
 export interface ConfirmationInvoiceOptions {
+  dateOnFinalize?: boolean;
   /** Menge je Position der Bestätigung; fehlt = je Position, was noch nicht berechnet ist (auch nicht in Entwürfen) */
   quantities?: { position: number; quantity: number }[];
   /** Ohne quantities: „geliefert“ berechnet nur, was festgeschriebene Lieferscheine geliefert haben, mit deren Lieferdaten als Leistungszeitraum */
@@ -210,8 +211,8 @@ export async function confirmationToInvoice(actor: string, confirmationId: strin
     const [contact] = confirmation.contactId ? await tx.select().from(schema.contacts).where(eq(schema.contacts.id, confirmation.contactId)) : [];
     const t = texts(doc.language ?? "de");
     const lines = linesWithDetails(
-      // Überschrift und Zwischensumme einer nicht berechneten Position gehen auf die übrigen über (#2084)
-      keepLayout(order, (line) => chosen.has(line.position)),
+      // Überschrift und Zwischensumme einer nicht berechneten Position gehen auf die übrigen über (#2084), gegliedert nur im selben Abschnitt (#2259)
+      keepLayout(order, (line) => chosen.has(line.position), doc.groupedNumbering ?? false),
       options.lineDetails ?? [],
     );
     const contactPersonId =
@@ -226,6 +227,7 @@ export async function confirmationToInvoice(actor: string, confirmationId: strin
       ...(quote ? { bankverbindungId: await uebernommeneBankverbindung(tx, quote) } : {}),
       letterheadProfileId,
       issueDate: today,
+      dateOnFinalize: options.dateOnFinalize,
       ...servicePeriod(doc, invoiced, chosen, deliveries),
       ...zahlungsVorgabe(company, contact),
       format: contact?.defaultFormat ?? (contact?.leitwegId ? "xrechnung-cii" : company.defaultFormat),

@@ -6,13 +6,16 @@ import {
   confirmationDeliveryState,
   confirmationQuotePreview,
   confirmationToInvoice,
+  confirmationsSentByMail,
   quoteBilledProblem,
   createOrderConfirmation,
   getOrderConfirmation,
   listConfirmationsWithDelivery,
   listDeliveryNotes,
+  mailsForConfirmation,
   orderConfirmationCount,
   orderConfirmationInputSchema,
+  undeliveredMailsOf,
 } from "../modules/rechnungen/index.ts";
 import { editorArticles, listContactChoices, listTextBlocks, listUnits, loadCompany, standardTexte } from "../modules/stammdaten/index.ts";
 import { today } from "../today.ts";
@@ -29,7 +32,8 @@ export const getOrderConfirmations = createServerFn({ method: "GET" })
       listConfirmationsWithDelivery({ ...filter, limit: PAGE_SIZE, offset: ((page ?? 1) - 1) * PAGE_SIZE }),
       orderConfirmationCount(),
     ]);
-    return { ...list, alle };
+    const mailed = await confirmationsSentByMail(list.data.map((row) => row.id));
+    return { ...list, data: list.data.map((row) => ({ ...row, mailed: mailed.has(row.id) })), alle };
   });
 
 export const getNewOrderConfirmation = createServerFn({ method: "GET" })
@@ -62,20 +66,22 @@ export const finalizeOrderConfirmation = createServerFn({ method: "POST" })
     return { id: confirmation.id, number: confirmation.number };
   });
 
-/** Eine Bestätigung mit ihren Lieferscheinen (#2479) und Rechnungen (#2828) */
+/** Eine Bestätigung mit ihren Lieferscheinen (#2479), Rechnungen (#2828) und E-Mails (#4386) */
 export const getOrderConfirmationDetail = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .validator(detailId)
   .handler(async ({ data }) => {
-    const [confirmation, deliveryNotes, state] = await Promise.all([
+    const [confirmation, deliveryNotes, state, mails, undelivered] = await Promise.all([
       getOrderConfirmation(data),
       listDeliveryNotes({ confirmationId: data }),
       confirmationDeliveryState(data),
+      mailsForConfirmation(data),
+      undeliveredMailsOf({ kind: "auftragsbestaetigung", id: data }),
     ]);
     if (!confirmation || !state) throw notFound();
     // Wird das Angebot schon am Angebot oder über eine andere Bestätigung abgerechnet, steht der Grund statt des Knopfs (#2828)
     const blocked = await quoteBilledProblem(confirmation.quoteId, undefined, confirmation.id);
-    return { confirmation, deliveryNotes, lines: state.lines, invoices: state.invoices, blocked };
+    return { confirmation, deliveryNotes, lines: state.lines, invoices: state.invoices, blocked, mails, undelivered };
   });
 
 /** Rechnungsentwurf zur Bestätigung (#2828): alles noch nicht Berechnete oder nur das Gelieferte */
@@ -83,6 +89,6 @@ export const invoiceFromConfirmation = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator(z.object({ id: z.uuid(), scope: z.enum(["offen", "geliefert"]) }))
   .handler(async ({ data, context }) => {
-    const invoice = await confirmationToInvoice(context.user.id, data.id, today(), { scope: data.scope });
+    const invoice = await confirmationToInvoice(context.user.id, data.id, today(), { scope: data.scope, dateOnFinalize: true });
     return { id: invoice.id };
   });
