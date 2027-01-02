@@ -129,16 +129,24 @@ export async function confirmedByQuote(quoteId: string, q: Db | Tx = db) {
           ],
     );
     // Eine Zeile ohne sichere Zuordnung könnte jede Position sein
-    return { id, lines: confirmed, unassigned: ambiguous || confirmed.length < document.lines.length };
+    return { id, lines: confirmed, cancelled: cancelled.has(id), unassigned: ambiguous || confirmed.length < document.lines.length };
   });
   return { quoted, confirmations };
 }
 
-/** Bestätigte Menge je Position des Angebots über alle seine Bestätigungen */
+/**
+ * Bestätigte Menge je Position des Angebots über alle seine Bestätigungen. Was eine stornierte ohne Lieferschein berechnet hat,
+ * zählt weiter: Neu bestätigt ließe es sich nicht noch einmal abrechnen (`overlappingConfirmations`).
+ */
 export async function confirmedQuantities(quoteId: string, q: Db | Tx = db): Promise<Map<number, number>> {
   const { confirmations } = await confirmedByQuote(quoteId, q);
   const sums = new Map<number, number>();
-  for (const { position, quantity } of confirmations.flatMap((c) => c.lines)) sums.set(position, (sums.get(position) ?? 0) + quantity);
+  for (const { id, lines, cancelled } of confirmations) {
+    const billed = cancelled ? await billedQuantities(q, id, { finalOnly: false }) : () => 0;
+    for (const { position, documentPosition, quantity } of lines) {
+      sums.set(position, (sums.get(position) ?? 0) + Math.max(quantity, billed(documentPosition)));
+    }
+  }
   return sums;
 }
 
@@ -203,5 +211,6 @@ export async function overlappingConfirmations(
   const all = [...shares.values()].flat();
   // Toleranz für Anteile wie 1/3 + 2/3
   const exceeded = new Set(own.map((s) => s.group).filter((g) => all.filter((s) => s.group === g).reduce((sum, s) => sum + s.share, 0) > 1 + 1e-9));
-  return others.filter((id) => shares.get(id)!.some((s) => exceeded.has(s.group)));
+  // Anteil 0: an dieser Position ganz storniert (#4707)
+  return others.filter((id) => shares.get(id)!.some((s) => s.share > 0 && exceeded.has(s.group)));
 }

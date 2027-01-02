@@ -8,7 +8,7 @@ import { uebernommeneBankverbindung } from "./beleg-bankverbindung.ts";
 import { mitVorlage } from "./beleg-platzhalter.ts";
 import { folgerechnungTexte, uebernommenesMarkenprofil } from "./beleg-markenprofil.ts";
 import { cancelledIds } from "./cancelled-invoices.ts";
-import { discountsForPart } from "./confirmation-discount.ts";
+import { discountsForPart, splitProblem } from "./confirmation-discount.ts";
 import { invoicedByPosition } from "./confirmation-invoiced.ts";
 import { billsConfirmation, lockConfirmationBilling } from "./delivery-note-billed.ts";
 import { deliveriesOfConfirmation, orderState, withDetail } from "./delivery-notes.ts";
@@ -202,6 +202,8 @@ export async function confirmationToInvoice(actor: string, confirmationId: strin
     }
     const doc = confirmation.document;
     const billed = (position: number) => (invoiced.final.get(position) ?? 0) + (invoiced.drafts.get(position) ?? 0);
+    const problem = splitProblem(order, doc.discount, billed, chosen);
+    if (problem) throw new ConfirmationInvoiceError(problem);
     const discounts = discountsForPart(order, doc.discount, billed, chosen);
 
     const company = await loadCompany(tx);

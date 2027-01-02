@@ -68,8 +68,8 @@ Bestellt der Kunde ab oder kommt der Rest nicht mehr, wählst du auf der Seite d
 - Beleg und PDF bleiben unverändert, und der Kunde bekommt von Haben keine Nachricht.
 - Neue Lieferscheine gibt es nicht mehr. Bestehende gelten weiter und lassen sich korrigieren und stornieren.
 - Einen Lieferscheinentwurf zur Bestätigung schreibst du vorher fest oder löschst ihn.
-- Berechnen lässt sich nur noch, was geliefert und noch auf keiner Rechnung ist. Bestehende Rechnungen bleiben; steht darauf mehr als geliefert, weist die Bestätigung darauf hin.
-- Das Angebot bleibt angenommen. Die stornierte Menge gilt dort als nicht bestätigt, du kannst sie neu bestätigen.
+- Berechnen lässt sich nur noch, was geliefert und noch auf keiner Rechnung ist. Bestehende Rechnungen bleiben, auch ihre Ersatzrechnung geht weiter; steht darauf mehr als geliefert, weist die Bestätigung darauf hin.
+- Das Angebot bleibt angenommen. Die stornierte Menge gilt dort als nicht bestätigt, du kannst sie neu bestätigen, soweit sie nicht schon berechnet ist. Bei festem Rabattbetrag geht das nur mit der [ganzen Menge](#positionen-und-teilmengen-bestätigen).
 
 > [!IMPORTANT]
 > Schreibe vor dem Storno die Rechnung, wenn du ohne Lieferschein geleistet hast: Danach zählt nur, was auf Lieferscheinen steht.
@@ -117,7 +117,7 @@ Eine Integration legt solche Entwürfe über die [REST-API](api-angebote.md#rech
     Jeder andere Betrag ist eine Preiskorrektur und nimmt keine Menge zurück. Nimmst du eine Position zurück und legst sie in derselben Korrektur mit gleicher Bezeichnung und Einheit neu an, zählt nur die nicht neu berechnete Menge als zurückgenommen.
 
     Korrigierst du eine Teilmenge, passe auch einen festen Rabattbetrag an. Korrekturen, die mit einer älteren Version von Haben angelegt wurden, zählen nicht.
-- Einen festen Rabattbetrag teilt Haben auf mehrere Rechnungen auf: an der Position nach der Menge, beim Gesamtrabatt nach dem Betrag der Positionen. Ist alles berechnet, ergeben die Teile zusammen den vereinbarten Betrag. Änderst du im Entwurf die Menge, passe den Rabatt mit an.
+- Einen festen Rabattbetrag teilt Haben auf mehrere Rechnungen auf: an der Position nach der Menge, beim Gesamtrabatt nach dem Betrag der Positionen. Ist alles berechnet, ergeben die Teile zusammen den vereinbarten Betrag, bis auf einen Rundungscent, wenn eine Rechnung dazwischen storniert oder gelöscht ist. Mit einem festen Gesamtrabatt und Positionen mit negativem Betrag geht nur alles auf einer Rechnung. Änderst du im Entwurf die Menge, passe den Rabatt mit an.
 - Ist das Angebot der Bestätigung schon am Angebot abgerechnet (Rechnung aus dem Angebot, Abschlag oder Schlussrechnung), fehlt der Knopf, und die Karte nennt den Grund.
 
     Umgekehrt fehlen am Angebot die Knöpfe zur Rechnung, sobald es eine Rechnung zur Bestätigung oder aus ihren Lieferscheinen gibt.

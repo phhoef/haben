@@ -52,6 +52,22 @@ describe.skipIf(!testDatabaseUrl)("Storno einer Auftragsbestätigung (Postgres)"
   }
   const bestaetigung = () => bestaetigen({ contactId, lines: [monitor] });
 
+  async function angebot(lines: Record<string, unknown>[] = [monitor]) {
+    const draft = await rechnungen.createQuoteDraft(actor, {
+      contactId,
+      issueDate: "2026-10-01",
+      validUntil: "2026-10-31",
+      serviceFrom: null,
+      serviceTo: null,
+      note: "",
+      lines,
+    } as never);
+    const quote = await rechnungen.finalizeQuote(actor, draft.id);
+    await rechnungen.setQuoteDecision(actor, quote.id, "angenommen");
+    await sql`update quotes set decided_at = '2026-10-01T10:00:00+02:00' where id = ${quote.id}`;
+    return quote;
+  }
+
   const entwurf = async (id: string, quantity: number) =>
     (await rechnungen.createDeliveryNoteDraft(actor, id, heute, { lines: [{ position: 1, quantity }] })).id;
   async function liefern(id: string, quantity: number) {
@@ -149,18 +165,7 @@ describe.skipIf(!testDatabaseUrl)("Storno einer Auftragsbestätigung (Postgres)"
   });
 
   it("gibt die stornierte Menge am Angebot frei, sie lässt sich neu bestätigen", async () => {
-    const draft = await rechnungen.createQuoteDraft(actor, {
-      contactId,
-      issueDate: "2026-10-01",
-      validUntil: "2026-10-31",
-      serviceFrom: null,
-      serviceTo: null,
-      note: "",
-      lines: [monitor],
-    } as never);
-    const quote = await rechnungen.finalizeQuote(actor, draft.id);
-    await rechnungen.setQuoteDecision(actor, quote.id, "angenommen");
-    await sql`update quotes set decided_at = '2026-10-01T10:00:00+02:00' where id = ${quote.id}`;
+    const quote = await angebot();
     const { id } = await bestaetigen({ quoteId: quote.id });
     await liefern(id, 6_000);
     const bestaetigt = async () => (await rechnungen.confirmationQuotePreview(quote.id)).lines.map((line) => line.confirmed);
@@ -170,6 +175,26 @@ describe.skipIf(!testDatabaseUrl)("Storno einer Auftragsbestätigung (Postgres)"
     await bestaetigen({ quoteId: quote.id, lines: [{ position: 1, quantity: 4_000 }] });
     expect(await bestaetigt()).toEqual([10_000]);
     expect((await sql`select decision from quotes where id = ${quote.id}`)[0]!.decision).toBe("angenommen");
+  });
+
+  it("rechnet eine neue Bestätigung ab, auch wenn sie an einer stornierten Position mehr als angeboten umfasst", async () => {
+    const quote = await angebot([{ ...monitor, description: "Server", quantity: 1_000 }, monitor]);
+    const { id } = await bestaetigen({ quoteId: quote.id });
+    await liefern(id, 1_000);
+    await rechnungen.confirmationToInvoice(actor, id, heute, { scope: "geliefert" });
+    await stornieren(id);
+    const neu = await bestaetigen({ quoteId: quote.id, lines: [{ position: 2, quantity: 12_000 }] });
+    expect(await mengen((await rechnungen.confirmationToInvoice(actor, neu.id, heute)).id)).toEqual([12_000]);
+  });
+
+  it("zählt am Angebot auch als bestätigt, was vor dem Storno ohne Lieferschein berechnet ist", async () => {
+    const quote = await angebot();
+    const { id } = await bestaetigen({ quoteId: quote.id });
+    await rechnungen.confirmationToInvoice(actor, id, heute, { quantities: [{ position: 1, quantity: 6_000 }] });
+    await stornieren(id);
+    expect((await rechnungen.confirmationQuotePreview(quote.id)).lines.map((line) => line.confirmed)).toEqual([6_000]);
+    const neu = await bestaetigen({ quoteId: quote.id, lines: [{ position: 1, quantity: 4_000 }] });
+    expect(await mengen((await rechnungen.confirmationToInvoice(actor, neu.id, heute)).id)).toEqual([4_000]);
   });
 
   it("lässt sich in der Datenbank weder ändern noch löschen und steht im Audit-Log", async () => {

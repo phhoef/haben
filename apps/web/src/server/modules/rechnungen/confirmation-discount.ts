@@ -1,6 +1,10 @@
-import { type Discount, discountBasis, roundHalfAwayFromZero } from "@haben/core";
+import { type Discount, discountBasis, lineAmount, roundHalfAwayFromZero } from "@haben/core";
 
-/** Feste Rabattbeträge der Auftragsbestätigung anteilig auf ihre Rechnungen verteilen (#4707) */
+/*
+ * Feste Rabattbeträge der Auftragsbestätigung anteilig auf ihre Rechnungen verteilen (#4707). Jede Rechnung nennt die
+ * vereinbarte Minderung ihres Entgelts (§ 14 Abs. 4 Satz 1 Nr. 7 UStG); wie sie sich auf Teilrechnungen verteilt, ist nicht
+ * vorgeschrieben, der Schlüssel nach Menge und Betrag ist eine Festlegung von Haben.
+ */
 
 interface OrderLine {
   position: number;
@@ -14,8 +18,9 @@ const fixed = (value: number): Discount | null => (value ? { kind: "betrag", val
 
 /**
  * Rabatte einer Rechnung über `chosen`, wenn `billed` schon berechnet ist: an der Position nach der Menge, beim Gesamtrabatt
- * nach dem Betrag der Positionen. Jede Rechnung bekommt den Zuwachs des gerundeten Anteils; ist alles berechnet, ergeben die
- * Anteile zusammen genau den vereinbarten Betrag. Mehr als bestätigt erhöht ihn nicht. Prozente gelten unverändert.
+ * nach dem Betrag der Positionen. Jede Rechnung bekommt den Zuwachs des gerundeten Anteils; nacheinander berechnet ergeben
+ * die Anteile genau den vereinbarten Betrag, bis auf einen Rundungscent, wenn eine Rechnung dazwischen wegfällt. Mehr als
+ * bestätigt erhöht ihn nicht. Prozente gelten unverändert.
  */
 export function discountsForPart(
   order: OrderLine[],
@@ -41,4 +46,22 @@ export function discountsForPart(
     return fixed(until(basis(after)) - until(basis(before)));
   };
   return { lines: new Map(order.map((line) => [line.position, lineDiscount(line)])), document: documentShare() };
+}
+
+/**
+ * Bei Positionen mit verschiedenen Vorzeichen (Abzug, Rücknahme) ist ihre Summe kein Maß für den Anteil: Die Rechnung nur über
+ * die positiven bekäme mehr als den vereinbarten Gesamtrabatt. Dann nur alles auf einmal. Sonst null.
+ */
+export function splitProblem(
+  order: OrderLine[],
+  documentDiscount: Discount | null | undefined,
+  billed: (position: number) => number,
+  chosen: Map<number, number>,
+): string | null {
+  if (documentDiscount?.kind !== "betrag") return null;
+  const signs = new Set(order.map((line) => Math.sign(lineAmount(line.quantity, line.unitPrice))));
+  const whole = order.every((line) => billed(line.position) === 0 && chosen.get(line.position) === line.quantity);
+  return signs.has(1) && signs.has(-1) && !whole
+    ? "Die Auftragsbestätigung hat einen festen Gesamtrabatt und Positionen mit negativem Betrag; sie lässt sich nur auf einmal über alles berechnen."
+    : null;
 }
