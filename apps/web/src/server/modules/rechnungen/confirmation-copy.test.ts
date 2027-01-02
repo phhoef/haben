@@ -161,6 +161,17 @@ describe.skipIf(!testDatabaseUrl)("Auftragsbestätigung kopieren (Postgres)", ()
     expect(await rechnungen.confirmationCopy(original.id)).toMatchObject({ contactId: null, missingContact: { name, archived: true }, stale: true });
   });
 
+  it("meldet ohne den Kontakt auch seine Anrede und Kundennummer im Text, die neutrale Anrede nicht", async () => {
+    await sql`update contacts set kundennummer = 'K-4711' where id = ${contactId}`;
+    const neutral = await direkt({ intro: "{anrede}," });
+    const nummer = await direkt({ note: "Kundennummer {kundennummer}" });
+    await sql`update contacts set anrede = 'Liebe Kim' where id = ${contactId}`;
+    const persoenlich = await direkt({ intro: "{anrede}," });
+    await sql`update contacts set archived_at = now() where id = ${contactId}`;
+    const stale = async (id: string) => (await rechnungen.confirmationCopy(id)).stale;
+    expect([await stale(neutral.id), await stale(nummer.id), await stale(persoenlich.id)]).toEqual([false, true, true]);
+  });
+
   it("meldet einen Text mit dem alten Leistungszeitraum, solange er nicht mitkommt", async () => {
     const original = await direkt({ intro: "Lieferung im Zeitraum {leistungszeitraum}", serviceFrom: "2026-10-06", serviceTo: "2026-10-07" });
     expect((await rechnungen.confirmationCopy(original.id)).stale).toBe(true);

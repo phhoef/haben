@@ -1,4 +1,4 @@
-import { type Discount, discountInput, TAX_TREATMENTS } from "@haben/core";
+import { ANREDE_STANDARD, type Discount, discountInput, TAX_TREATMENTS } from "@haben/core";
 import type { NumberedConfirmationDocument } from "@haben/dokumente";
 import { eq } from "drizzle-orm";
 import type { EditorLine } from "../../../lib/editor-lines.ts";
@@ -69,7 +69,8 @@ function copiedTexts(doc: NumberedConfirmationDocument, standard: { kopf: string
   const text = (gespeichert: string, vorlage: string) => (vorlage && fillTemplate(vorlage, werte) === gespeichert ? vorlage : gespeichert);
   const intro = text(doc.intro ?? "", standard.kopf);
   const note = text(doc.note ?? "", standard.fuss);
-  const alt = [werte.nummer, werte.datum, werte.betrag, kept.service ? "" : werte.leistungszeitraum, kept.contact ? "" : werte.kunde];
+  const kunde = [werte.kunde, werte.kundennummer, werte.ansprechpartner, werte.anrede === ANREDE_STANDARD ? "" : werte.anrede];
+  const alt = [werte.nummer, werte.datum, werte.betrag, kept.service ? "" : werte.leistungszeitraum, ...(kept.contact ? [] : kunde)];
   const stale = alt.some((wert) => wert && (intro.includes(wert) || note.includes(wert)));
   return { intro, note, stale };
 }
