@@ -6,7 +6,7 @@ description: >-
 
 # Referenznummern und Lieferanschrift
 
-Beides trägst du im [Rechnungseditor](rechnungen.md#so-gehst-du-vor) unter **Bestellung und Lieferung** ein.
+Beides trägst du im [Rechnungseditor](rechnungen.md#so-gehst-du-vor) unter **Bestellung und Lieferung** ein, in der [Auftragsbestätigung](auftragsbestaetigungen.md#anlegen) die Nummern unter **Referenznummern**.
 
 ## Referenznummern
 
@@ -27,6 +27,7 @@ Viele Auftraggeber verlangen ihre Bestell- oder Vertragsnummer auf jeder Rechnun
 | Abrechnungsobjekt | BT-18 | Abrechnungsobjekt (Invoiced object) |
 | Buchungsreferenz des Käufers | BT-19 | Ihre Buchungsreferenz (Your accounting reference) |
 
+- **Rahmenvertrag, Abruf, Kommission:** Der Rahmenvertrag gehört unter Vertrag, der Abruf daraus unter Bestellung, die Kommission unter Projekt.
 - **Abrechnungsobjekt:** Du kannst dazu angeben, was die Nummer bezeichnet, etwa einen Zählpunkt oder ein Kfz-Kennzeichen (Kennungsschema, BT-18-1).
 - **Nicht in den Kopftext:** Die Nummern gehören hierher. Der Kopftext steht in der E-Rechnung nur als Freitext, den keine Software auswertet.
 - **Vom Kunden:** Bestellung und Vertrag beginnen mit der [Vorgabe am Kontakt](kontakte-rechnungen.md#bestellung-und-vertrag). Ändern oder leeren kannst du sie an jedem Beleg.

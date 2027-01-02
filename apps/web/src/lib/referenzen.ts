@@ -9,10 +9,10 @@ export const REFERENZ_ARTEN = [
     bt: "BT-13",
     titel: "Bestellung (vom Käufer)",
     kurz: "Bestellnr.",
-    hinweis: "Bestellnummer des Kunden. Viele große Auftraggeber verlangen sie.",
+    hinweis: "Bestellnummer des Kunden, beim Rahmenvertrag die des Abrufs.",
   },
   { feld: "contractReference", bt: "BT-12", titel: "Vertrag", kurz: "Vertrag", hinweis: "Nummer des Vertrags oder Rahmenvertrags mit dem Kunden." },
-  { feld: "projectReference", bt: "BT-11", titel: "Projekt", kurz: "Projekt", hinweis: "Projektnummer, die der Kunde auf der Rechnung verlangt." },
+  { feld: "projectReference", bt: "BT-11", titel: "Projekt", kurz: "Projekt", hinweis: "Projektnummer oder Kommission, die der Kunde auf dem Beleg verlangt." },
   { feld: "sellerOrderReference", bt: "BT-14", titel: "Auftrag (vom Verkäufer)", kurz: "Auftragsnr.", hinweis: "Deine eigene Auftragsnummer." },
   { feld: "despatchAdviceReference", bt: "BT-16", titel: "Lieferschein", kurz: "Lieferschein", hinweis: "Nummer deines Lieferscheins." },
   {

@@ -25,4 +25,8 @@ export const referenzEingabe = jeReferenz((feld) =>
   referenceFieldsSchema[feld].removeDefault().describe(`${BESCHREIBUNG[feld]}; leer = keine${VOM_KONTAKT.includes(feld) ? ". Vorgabe vom Kontakt" : ""}`),
 );
 
+/** Felder einer Auftragsbestätigung mit ihrer Beschreibung; `ohne` sagt, was gilt, wenn der Aufruf eines nicht nennt */
+export const referenzenBeschrieben = <T extends z.ZodType>(felder: Record<keyof ReferenzWerte, T>, ohne: string) =>
+  jeReferenz((feld) => felder[feld].describe(`${BESCHREIBUNG[feld]}; leer = keine, ${ohne}`));
+
 export const referenzAusgabe = jeReferenz((feld) => z.string().describe(`${BESCHREIBUNG[feld]}; leer = keine`));

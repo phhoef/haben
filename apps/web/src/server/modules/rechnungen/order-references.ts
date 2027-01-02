@@ -44,6 +44,9 @@ export const referenceFieldsSchema = {
   buyerAccountingReference: reference,
 } satisfies Record<keyof ReferenzWerte, z.ZodType>;
 
+/** Referenzen zu einem Beleg, der eigene mitbringt: je Feld optional, fehlt es, gilt die des Belegs */
+export const referenceOverridesSchema = jeReferenz((feld) => referenceFieldsSchema[feld].removeDefault().optional());
+
 /** Spalten an Rechnung und Angebot: Die drei aus #389 sind leer, die späteren null, wenn es keine gibt (0685) */
 const LEERE_SPALTEN = ["buyerOrderReference", "sellerOrderReference", "despatchAdviceReference"] as const satisfies readonly (keyof ReferenzWerte)[];
 type LeereSpalte = (typeof LEERE_SPALTEN)[number];
@@ -86,7 +89,7 @@ export function documentReferences(row: ReferenceInput): { references?: OrderRef
 }
 
 /** Umkehrung von documentReferences: die Referenzen eines gespeicherten Dokuments als Eingabe */
-function referencesOfDocument(references: OrderReferences | undefined): ReferenzWerte {
+export function referencesOfDocument(references: OrderReferences | undefined): ReferenzWerte {
   return jeReferenz((spalte) => references?.[IM_DOKUMENT[spalte]] ?? "");
 }
 

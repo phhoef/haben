@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { referenzWerte } from "../../../lib/referenzen.ts";
 import { setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 
 describe.skipIf(!testDatabaseUrl)("REST-API für festgeschriebene Auftragsbestätigungen (Postgres)", () => {
@@ -216,7 +217,7 @@ describe.skipIf(!testDatabaseUrl)("REST-API für festgeschriebene Auftragsbestä
       ...created,
       intro: "Kommission Testhalle",
       note: "Lieferung frei Baustelle",
-      buyerOrderReference: "B-77",
+      ...referenzWerte({ buyerOrderReference: "B-77" }),
       serviceFrom: "2028-03-15",
       serviceTo: "2028-03-20",
       lines: [
@@ -240,6 +241,24 @@ describe.skipIf(!testDatabaseUrl)("REST-API für festgeschriebene Auftragsbestä
     const missing = crypto.randomUUID();
     expect((await call("GET", `${path}/${missing}`, undefined, reader)).status).toBe(404);
     expect((await call("GET", `${path}/${missing}/pdf`, undefined, reader)).status).toBe(404);
+  });
+
+  it("nimmt alle Referenznummern an und gibt sie aus; ohne sie bleiben sie leer, auch mit Vorgabe am Kunden (#4708)", async () => {
+    const referenzen = { buyerOrderReference: "Abruf 17", contractReference: "RV-2026-7", projectReference: "Neubau Halle 3" };
+    const anlegen = async (externalId: string, extra = {}) => {
+      const response = await call("POST", path, { externalSource: "testshop", externalId, contactId, issueDate: "2028-03-14", lines, ...extra });
+      expect(response.status).toBe(201);
+      return (await call("GET", `${path}/${(await response.json()).id}`, undefined, reader)).json();
+    };
+    expect(await anlegen("REF-1", referenzen)).toMatchObject(referenzWerte(referenzen));
+    await sql`update contacts set contract_reference = 'RV-KUNDE' where id = ${contactId}`;
+    try {
+      expect(await anlegen("REF-2")).toMatchObject(referenzWerte({}));
+    } finally {
+      await sql`update contacts set contract_reference = '' where id = ${contactId}`;
+    }
+    const zuLang = { externalSource: "testshop", externalId: "REF-3", contactId, lines, projectReference: "x".repeat(101) };
+    expect((await call("POST", path, zuLang)).status).toBe(400);
   });
 
   it("bestätigt Teilmengen eines Angebots und nennt, was je Position schon bestätigt ist (#3182)", async () => {
