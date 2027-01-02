@@ -83,15 +83,19 @@ export function mitPlatzhaltern<D extends InvoiceDocument | NumberedConfirmation
 }
 
 /** Festgeschriebene Auftragsbestätigung (#1572): Werte der bestätigten Auswahl und ihrer eigenen Nummer */
-export function bestaetigungMitPlatzhaltern(doc: NumberedConfirmationDocument, saetze: Saetze): NumberedConfirmationDocument {
+export function bestaetigungsWerte(doc: NumberedConfirmationDocument): Werte {
   const t = texts(doc.language, doc.currency);
-  const werte = {
+  return {
     ...gemeinsameWerte(doc, t),
     art: t.confirmation,
     betrag: parseBelegtextPlatzhalter("betrag", doc.totals.gross, doc.language ?? "de", doc.currency),
     faellig: "",
     gueltig: "",
   };
+}
+
+export function bestaetigungMitPlatzhaltern(doc: NumberedConfirmationDocument, saetze: Saetze): NumberedConfirmationDocument {
+  const werte = bestaetigungsWerte(doc);
   const closingText = eigenerBelegtext(saetze, "auftragsbestaetigung.schlusssatz", doc.language ?? "de", werte);
   return { ...mitPlatzhaltern(doc, werte), ...(closingText ? { closingText } : {}) };
 }

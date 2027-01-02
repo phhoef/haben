@@ -12,20 +12,21 @@ import { kontaktReferenzen } from "../../../lib/referenzen.ts";
 import { useFokusNachSperre } from "../../../lib/use-fokus-nach-sperre.ts";
 import { getNewOrderConfirmation } from "../../../server/functions/order-confirmations.ts";
 import { formKey, QuotePositions } from "./-bestaetigung-angebot.tsx";
+import { KopieHinweis } from "./-bestaetigung-kopie.tsx";
 import { CONFIRMATION_FORM_ID, ConfirmationDetails, ConfirmationLines, ConfirmationReferences } from "./-bestaetigung-karten.tsx";
 import { type NewConfirmation, useConfirmation } from "./-bestaetigung-zustand.ts";
 
 export const Route = createFileRoute("/_app/auftragsbestaetigungen/neu")({
-  validateSearch: z.object({ angebot: z.optional(z.uuid()) }),
-  loaderDeps: ({ search }) => ({ angebot: search.angebot }),
-  loader: ({ deps }) => getNewOrderConfirmation({ data: deps.angebot ?? null }),
+  validateSearch: z.object({ angebot: z.optional(z.uuid()), kopie: z.optional(z.uuid()) }),
+  loaderDeps: ({ search }) => ({ angebot: search.angebot, kopie: search.kopie }),
+  loader: ({ deps }) => getNewOrderConfirmation({ data: deps }),
   head: () => ({ meta: [{ title: tabTitel("Neue Auftragsbestätigung") }] }),
   component: OrderConfirmationPage,
 });
 
 function OrderConfirmationPage() {
   const data = Route.useLoaderData();
-  return <ConfirmationForm key={data.quote ? formKey(data.quote) : "direkt"} data={data} />;
+  return <ConfirmationForm key={data.quote ? formKey(data.quote) : (data.direct?.copy?.id ?? "direkt")} data={data} />;
 }
 
 function ConfirmationForm({ data }: { data: NewConfirmation }) {
@@ -58,6 +59,7 @@ function ConfirmationForm({ data }: { data: NewConfirmation }) {
         </div>
       </div>
       <NoticeBanner notice={notice} />
+      {direct?.copy && <KopieHinweis copy={direct.copy} />}
       <VerlassenNachfragen geaendert={form.geaendert} />
       <form ref={check.form} id={CONFIRMATION_FORM_ID} className="stack" onSubmit={form.submit} noValidate>
         <fieldset className="stack fieldset-plain" disabled={busy}>

@@ -11,6 +11,7 @@ import type { getOrderConfirmations } from "../../../server/functions/order-conf
 export function ConfirmationTable({ rows }: { rows: Awaited<ReturnType<typeof getOrderConfirmations>>["data"] }) {
   // Bei ausgeblendeten Lieferscheinen (Einstellungen › Bereiche) nur, wo schon geliefert oder storniert ist
   const lieferscheine = useBereichAktiv("/lieferscheine");
+  const anlegen = useBereichAktiv("/auftragsbestaetigungen");
   const lieferstand = lieferscheine || rows.some((row) => row.delivery !== "none");
   return (
     <div className="table">
@@ -49,7 +50,10 @@ export function ConfirmationTable({ rows }: { rows: Awaited<ReturnType<typeof ge
             name={`${row.number}, ${row.customer}`}
             pdfUrl={`/api/auftragsbestaetigung/${row.id}`}
             teilen={[`/api/auftragsbestaetigung/${row.id}`]}
-            items={[{ key: "open", label: "Öffnen", icon: "order-confirmation", href: `/auftragsbestaetigungen/${row.id}` }]}
+            items={[
+              { key: "open", label: "Öffnen", icon: "order-confirmation", href: `/auftragsbestaetigungen/${row.id}` },
+              ...(anlegen ? [{ key: "kopieren", label: "Kopieren", icon: "plus" as const, href: `/auftragsbestaetigungen/neu?kopie=${row.id}` }] : []),
+            ]}
           />
         </div>
       ))}

@@ -6,6 +6,7 @@ import { notFound } from "@tanstack/react-router";
 import {
   cancelConfirmationSchema,
   cancelOrderConfirmation,
+  confirmationCopy,
   confirmationDeliveryState,
   confirmationQuotePreview,
   confirmationToInvoice,
@@ -53,11 +54,12 @@ export const getOrderConfirmations = createServerFn({ method: "GET" })
 
 export const getNewOrderConfirmation = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
-  .validator(z.uuid().nullable())
-  .handler(async ({ data }) => {
+  // Zu einem Angebot oder als Kopie einer Bestätigung (#4722); ohne beides leer
+  .validator(z.strictObject({ angebot: z.uuid().optional(), kopie: z.uuid().optional() }))
+  .handler(async ({ data: { angebot, kopie } }) => {
     const base = { issueDate: today() };
-    if (data) return { ...base, quote: await confirmationQuotePreview(data), direct: null };
-    const [contacts, units, { kleinunternehmer }, texts, textBlocks, articles] = await Promise.all([
+    if (angebot) return { ...base, quote: await confirmationQuotePreview(angebot), direct: null };
+    const [contacts, units, { kleinunternehmer }, texts, textBlocks, articles, copy] = await Promise.all([
       listCustomerChoicesWithReferences(),
       listUnits(),
       loadCompany(),
@@ -65,11 +67,12 @@ export const getNewOrderConfirmation = createServerFn({ method: "GET" })
       standardTexte("auftragsbestaetigung", null),
       listTextBlocks(),
       editorArticles(),
+      kopie ? confirmationCopy(kopie) : null,
     ]);
     return {
       ...base,
       quote: null,
-      direct: { contacts, articles, units: units.filter((u) => !u.archivedAt).map((u) => u.label), kleinunternehmer, texts, textBlocks },
+      direct: { contacts, articles, units: units.filter((u) => !u.archivedAt).map((u) => u.label), kleinunternehmer, texts, textBlocks, copy },
     };
   });
 

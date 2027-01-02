@@ -1196,6 +1196,48 @@ test("Schlussrechnung aus der Abschlagsrechnung: Positionen und Rabatt kommen au
   await expect(page.getByRole("row", { name: /^Gesamtbetrag\s+928,20/ })).toBeVisible();
 });
 
+test("Auftragsbestätigung kopieren: vorausgefüllt aus der stornierten, gespeichert erst beim Festschreiben (#4722)", async () => {
+  await go("/auftragsbestaetigungen");
+  const original = page.getByRole("link", { name: /^AB-\d{4}-003(?!\d)/ });
+  await original.click();
+  await page.waitForURL(/auftragsbestaetigungen\/[0-9a-f-]{36}$/);
+  await page.getByRole("link", { name: "Kopieren", exact: true }).click();
+  await page.waitForURL(/auftragsbestaetigungen\/neu\?kopie=/);
+  const hinweis = page.locator(".banner", { hasText: "ein neuer Auftrag ohne Bezug zum Original" });
+  await expect(hinweis.getByRole("link", { name: /^AB-\d{4}-003$/ })).toBeVisible();
+  await expect(bezeichnungFeld(page, 1)).toHaveValue("Bausatz Beta");
+  await expect(referenzFeld(page, "Bestellung (vom Käufer)")).toHaveValue("TEST-AUFTRAG-3");
+  await expect(referenzFeld(page, "Vertrag")).toHaveValue("RV-TEST-3");
+  for (const breite of [1280, 375]) {
+    await page.setViewportSize({ width: breite, height: 800 });
+    expect(await axeVerstoesse(page)).toEqual([]);
+  }
+  await page.setViewportSize({ width: 1280, height: 800 });
+  // Ohne Änderung fragt das Verlassen nicht nach, und gespeichert ist nichts
+  await page.getByRole("link", { name: "Abbrechen", exact: true }).click();
+  await page.waitForURL(/auftragsbestaetigungen$/);
+  const zeilen = page.getByRole("region", { name: "Liste der Auftragsbestätigungen" }).locator("a.table-row");
+  await expect(original).toBeVisible();
+  const vorher = await zeilen.count();
+
+  // Aus dem Menü der Liste, mit geänderter Menge festgeschrieben
+  await page
+    .locator(".doc-wrap", { has: original })
+    .getByRole("button", { name: /Weitere Aktionen/ })
+    .click();
+  await page.getByRole("menuitem", { name: "Kopieren" }).click();
+  await page.waitForURL(/auftragsbestaetigungen\/neu\?kopie=/);
+  await page.getByLabel("Menge Position 1").fill("3");
+  await page.getByRole("button", { name: "Festschreiben", exact: true }).click();
+  await bestaetigen(page, "Festschreiben");
+  await page.waitForURL(/auftragsbestaetigungen\?suche=AB-/);
+  await expect(zeilen).toHaveCount(1);
+  await expect(zeilen).toContainText("Nicht geliefert");
+  await go("/auftragsbestaetigungen");
+  await expect(zeilen).toHaveCount(vorher + 1);
+  await expect(original).toContainText("Storniert");
+});
+
 test("Keine Fehler im Browser", async () => {
   expect(pageErrors).toEqual([]);
 });

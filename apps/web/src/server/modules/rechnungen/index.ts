@@ -228,6 +228,7 @@ export {
   updateFreeDeliveryNoteDraft,
   type NewDeliveryNote,
 } from "./delivery-notes.ts";
+export { confirmationCopy } from "./confirmation-copy.ts";
 export { confirmationDeliveryState } from "./confirmation-delivery-state.ts";
 export {
   deliveryNoteFile,

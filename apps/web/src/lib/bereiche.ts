@@ -40,7 +40,7 @@ const wirkungVon = (id: FunktionId) => FUNKTIONEN.find((f) => f.id === id)!.wirk
  * („Bereiche ausblenden“). Ein Knopf, der `useBereichAktiv` mit einem Pfad fragt, gehört hierher.
  */
 export const MENUEPUNKT_WIRKUNG: Readonly<Record<string, string>> = {
-  "/auftragsbestaetigungen": "Blendet auch die Knöpfe am Angebot aus",
+  "/auftragsbestaetigungen": "Blendet auch die Knöpfe am Angebot und „Kopieren“ an der Bestätigung aus",
   "/lieferscheine": "Blendet auch Knopf und leere Karte an Angebot, Auftragsbestätigung und Rechnung aus",
   "/artikel": "Blendet auch die Rabatte am Kontakt aus",
   "/leistungen": "Blendet auch den Knopf am Kontakt aus",

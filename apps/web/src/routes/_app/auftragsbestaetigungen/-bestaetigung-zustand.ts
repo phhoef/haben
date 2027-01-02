@@ -5,7 +5,7 @@ import { type FormEvent, useRef, useState } from "react";
 import type { ContactChoice } from "../../../components/ContactCombobox.tsx";
 import { newLine } from "../../../components/RecurringLines.tsx";
 import { useAbschnitte } from "../../../components/use-abschnitte.ts";
-import { parseLine, positionenFehler } from "../../../lib/editor-lines.ts";
+import { parseLine, positionenFehler, toLineState } from "../../../lib/editor-lines.ts";
 import { ERSTES_DATUM, LETZTES_DATUM } from "../../../lib/jahre.ts";
 import { type KontaktReferenzQuelle, type ReferenzWerte, referenzenNachKundenwechsel, referenzWerte } from "../../../lib/referenzen.ts";
 import { newRequestId } from "../../../lib/request-id.ts";
@@ -23,15 +23,16 @@ type CustomerChoice = ContactChoice & KontaktReferenzQuelle;
 
 /** Felder der direkten Bestätigung; beim Formular zum Angebot bleiben sie ungenutzt */
 function useDirectFields(direct: NewConfirmation["direct"]) {
-  const [contactId, setContactId] = useState("");
+  const copy = direct?.copy;
+  const [contactId, setContactId] = useState(copy?.contactId ?? "");
   const [newName, setNewName] = useState<string | null>(null);
   const [newContact, setNewContact] = useState<CustomerChoice | null>(null);
-  const [serviceFrom, setServiceFrom] = useState("");
-  const [serviceTo, setServiceTo] = useState("");
-  const [priceMode, setPriceMode] = useState<PriceMode>("netto");
-  const [intro, setIntro] = useState(direct?.texts.kopf ?? "");
-  const [note, setNote] = useState(direct?.texts.fuss ?? "");
-  const [lines, setLines] = useState(() => [newLine(undefined)]);
+  const [serviceFrom, setServiceFrom] = useState(copy?.serviceFrom ?? "");
+  const [serviceTo, setServiceTo] = useState(copy?.serviceTo ?? "");
+  const [priceMode, setPriceMode] = useState<PriceMode>(copy?.priceMode ?? "netto");
+  const [intro, setIntro] = useState(copy?.intro ?? direct?.texts.kopf ?? "");
+  const [note, setNote] = useState(copy?.note ?? direct?.texts.fuss ?? "");
+  const [lines, setLines] = useState(() => copy?.lines.map(toLineState) ?? [newLine(undefined)]);
   const special = direct?.kleinunternehmer ?? false;
   const parsed = lines.map((line) => parseLine(special ? { ...line, taxRate: 0 } : line));
   const contacts: CustomerChoice[] = direct?.contacts ?? [];
@@ -92,8 +93,8 @@ export function useConfirmation(data: NewConfirmation) {
   const fields = useDirectFields(direct);
   const selection = useQuoteSelection(quote);
   const [issueDate, setIssueDate] = useState(data.issueDate);
-  // Aus dem Angebot mit dessen Referenzen vorbelegt, je Bestätigung änderbar (#3182, #4708)
-  const [references, setReferences] = useState(() => referenzWerte(quote?.references ?? {}));
+  // Aus dem Angebot oder der kopierten Bestätigung (#4722) vorbelegt, je Bestätigung änderbar (#3182, #4708)
+  const [references, setReferences] = useState(() => referenzWerte(quote?.references ?? direct?.copy?.references ?? {}));
   const [confirming, setConfirming] = useState(false);
   // Nur die Eingaben: Was der Server liefert, etwa die Kundenauswahl, ändert sich auch ohne Zutun
   const { contactId, serviceFrom, serviceTo, priceMode, intro, note, lines } = fields;

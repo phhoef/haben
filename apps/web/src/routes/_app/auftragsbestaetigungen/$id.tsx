@@ -31,6 +31,7 @@ function OrderConfirmationPage() {
   const data = Route.useLoaderData();
   const { confirmation, references, deliveryNotes, lines, cancelled, invoices, blocked, mails, undelivered } = data;
   const schreiben = useBereichAktiv("rechnungserstellung");
+  const anlegen = useBereichAktiv("/auftragsbestaetigungen");
   // Ausgeblendete Lieferscheine (Einstellungen › Bereiche) nehmen den Knopf mit; vorhandene bleiben sichtbar
   const lieferscheine = useBereichAktiv("/lieferscheine");
   const lieferstand = lieferscheine || deliveryNotes.length > 0;
@@ -58,6 +59,11 @@ function OrderConfirmationPage() {
             PDF herunterladen
           </a>
           <TeilenKnopf pfade={[`/api/auftragsbestaetigung/${confirmation.id}`]} />
+          {anlegen && (
+            <Link className="btn" to="/auftragsbestaetigungen/neu" search={{ kopie: confirmation.id }}>
+              Kopieren
+            </Link>
+          )}
         </div>
       </div>
       <div className="grid-main">
