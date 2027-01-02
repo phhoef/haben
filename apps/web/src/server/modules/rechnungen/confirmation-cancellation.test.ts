@@ -224,16 +224,19 @@ describe.skipIf(!testDatabaseUrl)("Storno einer Auftragsbestätigung (Postgres)"
     expect(lines.map((line) => [line.quotePosition, line.confirmed, line.otherVariant])).toEqual([[2, 0, berechnet]]);
   });
 
-  it("gewährt einen festen Positionsrabatt über Bestätigung und Lieferschein zusammen nur einmal", async () => {
+  it("gewährt einen festen Positionsrabatt über Bestätigung und Lieferscheine zusammen nur einmal", async () => {
+    const rabatte = async (invoiceId: string) =>
+      (await sql`select discount_amount from invoice_lines where invoice_id = ${invoiceId} order by position`).map((line) => Number(line.discount_amount ?? 0));
     const { id } = await bestaetigen({ contactId, lines: [{ ...monitor, discount: { kind: "betrag", value: 10_000 } }] });
     await liefern(id, 4_000);
-    const invoice = await rechnungen.confirmationToInvoice(actor, id, heute, { scope: "geliefert" });
-    const voll = await liefern(id, 10_000);
-    await expect(rechnungen.deliveryNotesToInvoice(actor, [voll], heute)).rejects.toThrow("steht schon auf einer Rechnung");
-    await rechnungen.deleteDraft(actor, invoice.id);
-    const weitere = await liefern(id, 10_000);
-    await expect(rechnungen.deliveryNotesToInvoice(actor, [voll, weitere], heute)).rejects.toThrow("steht schon auf einer Rechnung");
-    await rechnungen.deliveryNotesToInvoice(actor, [voll], heute);
+    const teil = await rechnungen.confirmationToInvoice(actor, id, heute, { scope: "geliefert" });
+    await rechnungen.finalizeInvoice(actor, teil.id, kleinunternehmerStand);
+    // Mehr geliefert als bestätigt: Den Rest des Rabatts bekommt der erste Lieferschein, der nächste keinen mehr
+    const noten = [await liefern(id, 10_000), await liefern(id, 10_000)];
+    const entwurfMitBeiden = await rechnungen.deliveryNotesToInvoice(actor, noten, heute);
+    expect([await rabatte(teil.id), await rabatte(entwurfMitBeiden.id)]).toEqual([[4_000], [6_000, 0]]);
+    // Auch ein Entwurf zählt
+    expect(await rabatte((await rechnungen.deliveryNotesToInvoice(actor, [await liefern(id, 10_000)], heute)).id)).toEqual([0]);
   });
 
   it("ein Entwurf, der neben dem Storno entstand, lässt sich nicht festschreiben", async () => {
