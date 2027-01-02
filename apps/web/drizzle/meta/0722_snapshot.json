@@ -1,5 +1,5 @@
 {
-  "id": "a831c628-4b3e-4552-a64d-a594a7ae239e",
+  "id": "7b520649-1115-4564-85de-b5bf69505b79",
   "prevId": "a8bb5741-5eaf-4eb9-8f09-c85f608b3507",
   "version": "7",
   "dialect": "postgresql",
@@ -23219,6 +23219,13 @@
           "notNull": true,
           "default": false
         },
+        "signature_logo_below": {
+          "name": "signature_logo_below",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
         "pruefwert_mail": {
           "name": "pruefwert_mail",
           "type": "boolean",
@@ -23802,74 +23809,6 @@
           "nullsNotDistinct": false,
           "columns": [
             "moco_id"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.order_confirmation_cancellations": {
-      "name": "order_confirmation_cancellations",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "order_confirmation_id": {
-          "name": "order_confirmation_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "date": {
-          "name": "date",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "reason": {
-          "name": "reason",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "order_confirmation_cancellations_order_confirmation_id_order_confirmations_id_fk": {
-          "name": "order_confirmation_cancellations_order_confirmation_id_order_confirmations_id_fk",
-          "tableFrom": "order_confirmation_cancellations",
-          "tableTo": "order_confirmations",
-          "columnsFrom": [
-            "order_confirmation_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "order_confirmation_cancellations_order_confirmation_id_unique": {
-          "name": "order_confirmation_cancellations_order_confirmation_id_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "order_confirmation_id"
           ]
         }
       },
