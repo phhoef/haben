@@ -1067,6 +1067,11 @@ test("Auftragsbestätigung mit Teilmengen: 5 und dann 15 von 20 (#3182)", async 
   await expect(page.getByRole("dialog")).toContainText("714,00\u00a0€");
   await bestaetigen(page, "Festschreiben");
   await page.waitForURL(/\/auftragsbestaetigungen(?:\?|$)/);
+  await page
+    .getByRole("link", { name: /^AB-\d{4}-\d+/ })
+    .first()
+    .click();
+  await expect(page.getByRole("region", { name: "Angaben" })).toContainText("Bestellnr.TEIL-1");
 
   await gehe(page, angebotUrl);
   await link.click();

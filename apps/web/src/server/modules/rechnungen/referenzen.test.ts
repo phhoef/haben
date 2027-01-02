@@ -312,6 +312,13 @@ describe.skipIf(!testDatabaseUrl)("Referenzen an Rechnung und Angebot (Postgres)
     }
   });
 
+  it("speichert an der direkten Bestätigung auch den Lieferschein, ein Kennungsschema nur mit Abrechnungsobjekt (#4708)", async () => {
+    const eingabe = { contactId, lines: [line], issueDate: "2026-10-02", despatchAdviceReference: "LS-0815", invoicedObjectScheme: "AVE" };
+    const input = confirmations.orderConfirmationInputSchema.parse(eingabe);
+    const { confirmation } = await confirmations.createOrderConfirmation(actor, input, "2026-10-02", { id: crypto.randomUUID() });
+    expect((await invoices.confirmationDeliveryState(confirmation.id))!.texts).toMatchObject(referenzWerte({ despatchAdviceReference: "LS-0815" }));
+  });
+
   it("nimmt sie aus der Vorlage in jeden Lauf, auch wenn der Kunde inzwischen andere Vorgaben hat", async () => {
     const { id: vorlage } = await recurring.createRecurring(actor, {
       ...{ name: "Wartung", active: true, contactId, format: "zugferd", paymentTermDays: 14, note: "", taxTreatment: "regulaer", exemptionReason: "" },

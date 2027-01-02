@@ -106,12 +106,10 @@ export const contactSchema = z.object({
   /** Bestellung (BT-13) und Vertrag (BT-12) als Vorgabe für neue Belege (#688), Länge wie dort (order-references.ts) */
   buyerOrderReference: z
     .optional(z.string().trim().max(REFERENZ_MAX, `Bestellnummer: höchstens ${REFERENZ_MAX} Zeichen`))
-    .describe(
-      "Bestellnummer des Kunden (BT-13) als Vorgabe für neue Rechnungen, Angebote und Vorlagen, etwa bei einer Rahmenbestellung; leer: keine, fehlt: unverändert",
-    ),
+    .describe("Bestellnummer des Kunden (BT-13) als Vorgabe für neue Belege und Vorlagen, etwa bei einer Rahmenbestellung; leer: keine, fehlt: unverändert"),
   contractReference: z
     .optional(z.string().trim().max(REFERENZ_MAX, `Vertragsnummer: höchstens ${REFERENZ_MAX} Zeichen`))
-    .describe("Vertragsnummer (BT-12) als Vorgabe für neue Rechnungen, Angebote und Vorlagen; leer: keine, fehlt: unverändert"),
+    .describe("Vertragsnummer (BT-12) als Vorgabe für neue Belege und Vorlagen; leer: keine, fehlt: unverändert"),
   defaultFormat: z.enum(["zugferd", "xrechnung-cii", "xrechnung-ubl"]).nullable(),
   /** Zahlungsziel neuer Rechnungen und Vorlagen (#2585) */
   paymentTermDays: z

@@ -270,6 +270,8 @@ describe.skipIf(!testDatabaseUrl)("REST-API für festgeschriebene Auftragsbestä
       serviceTo: null,
       note: "",
       lines: [{ ...lines[0]!, quantity: 20_000 }],
+      contractReference: "RV-2029-7",
+      projectReference: "Neubau Halle 3",
     });
     const quote = await rechnungen.finalizeQuote(actor, draft.id);
     await annehmen(quote.id, "2029-06-01T09:00:00+02:00");
@@ -277,12 +279,13 @@ describe.skipIf(!testDatabaseUrl)("REST-API für festgeschriebene Auftragsbestä
     expect((await call("POST", path, { ...input, lines: [] })).status).toBe(400);
     const unknown = await call("POST", path, { ...input, lines: [{ position: 9, quantity: 1000 }] });
     expect(unknown.status).toBe(422);
-    const created = await call("POST", path, { ...input, lines: [{ position: 1, quantity: 5000 }], buyerOrderReference: "PO-5" });
+    const created = await call("POST", path, { ...input, lines: [{ position: 1, quantity: 5000 }], buyerOrderReference: "PO-5", projectReference: "" });
     expect(created.status).toBe(201);
     const confirmation = await created.json();
     expect(confirmation).toMatchObject({ net: 12_500 });
     expect(await (await call("GET", `${path}/${confirmation.id}`, undefined, reader)).json()).toMatchObject({
-      buyerOrderReference: "PO-5",
+      // Ohne Angabe die des Angebots, ein leerer Text lässt sie weg (#4708)
+      ...referenzWerte({ buyerOrderReference: "PO-5", contractReference: "RV-2029-7" }),
       lines: [{ position: 1, quotePosition: 1, confirmed: 5000 }],
     });
     expect(await (await call("GET", `/angebote/${quote.id}`, undefined, unrelated)).json()).toMatchObject({

@@ -25,16 +25,10 @@ Du legst sie an:
     - Zu einem Angebot kann es mehrere geben, auch über [einzelne Positionen und Teilmengen](#positionen-und-teilmengen-bestätigen).
 - über die [REST-API](api-angebote.md#auftragsbestätigungen).
 
-Unter **Referenznummern** trägst du die Nummern des Kunden ein. Was er Rahmenvertrag, Abruf oder Kommission nennt, hat dort eine feste Art:
+Unter **Referenznummern** trägst du die Nummern des Kunden ein. Wohin Rahmenvertrag, Abruf und Kommission gehören, steht unter [Referenznummern](rechnungen-angaben.md#referenznummern).
 
-| Nummer des Kunden | Art der Referenz |
-| --- | --- |
-| Rahmenvertrag | Vertrag |
-| Bestellnummer, Abruf aus dem Rahmenvertrag | Bestellung (vom Käufer) |
-| Kommission, Bauvorhaben | Projekt |
-
-- Aus dem Angebot sind alle [Referenznummern](rechnungen-angaben.md#referenznummern) vorbelegt, ohne Angebot Bestellung und Vertrag mit der [Vorgabe am Kunden](kontakte-rechnungen.md#bestellung-und-vertrag). Ändern kannst du sie an jeder Bestätigung bis zum Festschreiben. Leerst du ohne Angebot eine Vorgabe, fehlt sie nur auf der Bestätigung; der Rechnungsentwurf nimmt sie wieder vom Kunden.
-- Sie stehen auf dem PDF der Bestätigung und ihrer Lieferscheine, im Entwurf der Rechnung und auf der Seite der Bestätigung unter **Angaben**. Die Suche über der Liste findet die Bestätigung darüber.
+- Aus dem Angebot sind alle vorbelegt, ohne Angebot Bestellung und Vertrag mit der [Vorgabe am Kunden](kontakte-rechnungen.md#bestellung-und-vertrag). Ändern kannst du sie an jeder Bestätigung bis zum Festschreiben. Leerst du ohne Angebot eine Vorgabe, fehlt sie nur auf der Bestätigung; der Rechnungsentwurf nimmt sie wieder vom Kunden.
+- Sie stehen auf dem PDF der Bestätigung und ihrer Lieferscheine, im Entwurf der Rechnung und auf der Seite der Bestätigung unter **Angaben**. Die Art „Lieferschein“ steht nur auf der Bestätigung. Die Suche über der Liste findet die Bestätigung über jede Nummer.
 
 Außerdem gibt es bei einem angenommenen Angebot die **Auftragsbestätigung (PDF)** auf Abruf, mit den Positionen nach der Auswahl des Kunden, datiert auf den Tag der Annahme.
 
@@ -65,7 +59,7 @@ Bestellt der Kunde in mehreren Schritten, etwa erst 5 und später 15 von 20 Lize
 - Der Einzelpreis bleibt, der Betrag folgt der Menge; ein prozentualer Rabatt auch.
 - Mehr als angeboten geht, mit einem Hinweis.
 - Eine Position mit festem Rabattbetrag lässt sich nur mit der ganzen Menge bestätigen, ein Angebot mit festem Gesamtrabatt nur mit allen Positionen und Mengen.
-- Die [Referenznummern](#anlegen) sind mit denen des Angebots vorbelegt; je Bestätigung änderst du sie, etwa die Nummer des Abrufs.
+- Die [Referenznummern](#anlegen) änderst du je Bestätigung, etwa die Nummer des Abrufs.
 
 Lieferschein und Rechnung zur Bestätigung rechnen mit ihren Mengen.
 
